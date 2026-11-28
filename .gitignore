@@ -3,9 +3,9 @@ __pycache__/
 .pytest_cache/
 publix_raw.json
 out.json
-
 # tools/test_emails.sh scratch file
 cw_test_out.json
 archive/
 *-backup-*.json
 cf_staging_fix.json
+.claude/settings.local.json

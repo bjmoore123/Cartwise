@@ -1,6 +1,9 @@
 {
   "permissions": {
-    "allow": ["Bash(python -m pytest *)"],
+    "allow": [
+      "Bash(python -m pytest *)",
+      "Bash(bash tools/deploy_staging.sh *)"
+    ],
     "ask": [
       "Bash(bash deploy.sh *)",
       "Bash(bash tools/test_emails.sh *)",

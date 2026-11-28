@@ -31,8 +31,7 @@ CartWise: a serverless AWS grocery-savings app. It pulls Publix weekly-ad and di
   machine — don't try to install them)
 - One file / one test: `python -m pytest -q tests/test_v915.py`,
   `python -m pytest -q tests/test_matcher.py -k bogo`
-- Staging deploy: `unset ADMIN_SECRET UNSUB_SECRET RESEND_WEBHOOK_SECRET RESEND_API_KEY;
-  ENV=staging APP_DOMAIN=cartwise.shopping ACM_CERT_ARN="$ACM_CERT_ARN" bash deploy.sh`
+- Staging deploy: `bash tools/deploy_staging.sh` (runs without asking). Never call deploy.sh directly.
 - Staging email check: `bash tools/test_emails.sh` (sends one of every email type)
 - Never run a production deploy, teardown.sh, or git push. Ben does those.
 
