@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": ["Bash(python -m pytest *)"],
+    "ask": [
+      "Bash(bash deploy.sh *)",
+      "Bash(bash tools/test_emails.sh *)",
+      "Bash(git push *)",
+      "Bash(git merge *)",
+      "Bash(aws *)"
+    ],
+    "deny": [
+      "Bash(bash teardown.sh *)",
+      "Read(./**/*.env)",
+      "Read(./*-backup-*.json)"
+    ]
+  }
+}
