@@ -88,10 +88,37 @@ _existing_env() {
   [ "${v}" = "None" ] && v=""
   echo "${v}"
 }
+# v9.15.2: find out whether the API Lambda exists BEFORE reusing its secrets. _existing_env
+# hides errors, so an expired login or throttling used to look like "no secret yet": the
+# deploy then generated new ones, breaking sent unsubscribe links and printing a new admin
+# secret. Only a real "function not found" (first deploy) may generate secrets now.
+_api_err=$(aws lambda get-function-configuration --function-name "${APP_NAME}-api" \
+             --region "${AWS_REGION}" --query FunctionName --output text 2>&1 >/dev/null)
+if [ $? -eq 0 ]; then
+  API_EXISTS=1
+elif echo "${_api_err}" | grep -q "ResourceNotFoundException"; then
+  API_EXISTS=""
+else
+  echo "ERROR: could not read ${APP_NAME}-api from AWS (expired login, throttling or a"
+  echo "       missing permission?). Stopping so live secrets are not replaced."
+  echo "       ${_api_err}" | head -3
+  exit 1
+fi
+
 [ -z "${ADMIN_SECRET}" ]          && ADMIN_SECRET="$(_existing_env ADMIN_SECRET)"
 [ -z "${UNSUB_SECRET}" ]          && UNSUB_SECRET="$(_existing_env UNSUB_SECRET)"
 [ -z "${RESEND_WEBHOOK_SECRET}" ] && RESEND_WEBHOOK_SECRET="$(_existing_env RESEND_WEBHOOK_SECRET)"
-[ -n "${ADMIN_SECRET}" ] && echo "   ✓ Secrets: reusing values from ${APP_NAME}-api where not provided"
+
+if [ -n "${API_EXISTS}" ]; then
+  for _s in ADMIN_SECRET UNSUB_SECRET RESEND_WEBHOOK_SECRET; do
+    if [ -z "${!_s}" ]; then
+      echo "ERROR: ${APP_NAME}-api exists but ${_s} could not be read from it, and none was"
+      echo "       passed in. Stopping so the live value is not replaced. Re-run, or pass ${_s}."
+      exit 1
+    fi
+  done
+  echo "   ✓ Secrets: reusing values from ${APP_NAME}-api where not provided"
+fi
 
 if [ -z "${RESEND_API_KEY}" ]; then
   RESEND_API_KEY=$(aws ssm get-parameter --name "/publix/resend-api-key" --with-decryption \
@@ -107,8 +134,8 @@ ADMIN_SECRET_GENERATED=""
 if [ -z "${ADMIN_SECRET}" ]; then
   ADMIN_SECRET_GENERATED=1
   ADMIN_SECRET=$(python3 -c "import secrets; print(secrets.token_urlsafe(24))" 2>/dev/null || cat /dev/urandom | head -c 24 | base64 | tr -d '=+/')
-  echo "   ℹ️  No ADMIN_SECRET set — generated: ${ADMIN_SECRET}"
-  echo "   Save this — you'll need it to access the Admin panel."
+  # v9.15.2: never print the secret; the summary at the end says how to read it.
+  echo "   ℹ️  No ADMIN_SECRET set — generated a new one (stored on ${APP_NAME}-api)."
 fi
 
 # UNSUB_SECRET: salt for HMAC-based unsubscribe tokens. Auto-generated if not set.
@@ -633,9 +660,14 @@ put_ssm() {
     skip "SSM /publix/${name}"
   fi
 }
-put_ssm "resend-api-key"   "${RESEND_API_KEY}"
-put_ssm "resend-from-name" "${RESEND_FROM_NAME}" "String"
-put_ssm "resend-from-addr" "${RESEND_FROM_ADDR}" "String"
+# v9.15.2: /publix/* is shared with production, so staging never writes it (only reads).
+if [ "${ENV}" = "staging" ]; then
+  info "SSM /publix/*: shared with production, not written by staging deploys"
+else
+  put_ssm "resend-api-key"   "${RESEND_API_KEY}"
+  put_ssm "resend-from-name" "${RESEND_FROM_NAME}" "String"
+  put_ssm "resend-from-addr" "${RESEND_FROM_ADDR}" "String"
+fi
 
 # ── STEP 6: API Gateway ───────────────────────────────────────────────────────
 echo "▶  6/15  API Gateway"
@@ -1583,8 +1615,10 @@ echo "╠═══════════════════════�
 # v9.7: only show the admin secret when this run generated it (it used to be printed
 # on every deploy, which is how it ended up in terminal logs and chat).
 if [ -n "${ADMIN_SECRET_GENERATED}" ]; then
-  echo "║  NEW admin secret (save it now; it is not shown again):           ║"
-  printf '║  %s\n' "${ADMIN_SECRET}"
+  # v9.15.2: not printed (terminal logs and chat transcripts keep it). Read it from the Lambda.
+  echo "║  NEW admin secret generated. Read it with:                        ║"
+  echo "║    aws lambda get-function-configuration --function-name ${APP_NAME}-api \\"
+  echo "║      --region ${AWS_REGION} --query Environment.Variables.ADMIN_SECRET --output text"
 else
   echo "║  Admin secret: unchanged (reused from the live API Lambda)        ║"
 fi

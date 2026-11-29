@@ -9,3 +9,8 @@ archive/
 *-backup-*.json
 cf_staging_fix.json
 .claude/settings.local.json
+
+# Local env files (may hold secrets)
+.env
+*.env
+.env.*
