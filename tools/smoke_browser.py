@@ -164,7 +164,11 @@ def run(headed=False):
 
         # 5. Admin page
         def admin():
-            page.evaluate("location.hash = '#admin'")
+            # Opening #admin checks the admin session; its 401 runs adminLock(), which empties
+            # the secret field. Wait for that check before typing, or the secret gets wiped.
+            with page.expect_response(lambda r: "/admin/session" in r.url):
+                page.evaluate("location.hash = '#admin'")
+            page.wait_for_timeout(300)   # let adminLock() finish after the response
             page.locator("#admin-secret-inp").fill(secret)
             page.locator("[data-action=admin-login]").click()
             page.locator("#admin-dash").wait_for(state="visible")
