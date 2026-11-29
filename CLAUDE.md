@@ -32,6 +32,10 @@ CartWise: a serverless AWS grocery-savings app. It pulls Publix weekly-ad and di
 - One file / one test: `python -m pytest -q tests/test_v915.py`,
   `python -m pytest -q tests/test_matcher.py -k bogo`
 - Staging deploy: `bash tools/deploy_staging.sh` (runs without asking). Never call deploy.sh directly.
+  It ends with the smoke test; `SKIP_SMOKE=1` skips it.
+- Staging smoke test (API only): `python tools/smoke_staging.py`. Signs in as
+  moore.ben+smoke@gmail.com (PIN in SSM `/cartwise-staging/smoke-pin`, store 681, alerts off);
+  `--setup` recreates that account. It never prints secrets; keep it that way.
 - Staging email check: `bash tools/test_emails.sh` (sends one of every email type)
 - Never run a production deploy, teardown.sh, or git push. Ben does those.
 

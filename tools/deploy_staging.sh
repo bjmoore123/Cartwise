@@ -14,3 +14,13 @@ ENV=staging \
 APP_DOMAIN=cartwise.shopping \
 ACM_CERT_ARN="${ACM_CERT_ARN:-arn:aws:acm:us-east-1:797858172583:certificate/1f8bbbef-2607-4e8d-8ffd-1f4bfb3d047a}" \
 bash deploy.sh "$@"
+
+# v9.15.2: automated smoke test (API layer). Fails this script if any check fails.
+# SKIP_SMOKE=1 skips it, e.g. when Publix or the scraper is known to be down.
+if [ "${SKIP_SMOKE:-}" = "1" ]; then
+  echo "Smoke test skipped (SKIP_SMOKE=1)."
+else
+  echo ""
+  echo "▶  Smoke test"
+  python tools/smoke_staging.py
+fi
