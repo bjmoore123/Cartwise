@@ -1153,6 +1153,37 @@ else
     skip "Response headers policy: ${HEADERS_POLICY_ID}"
   fi
 
+  # v9.15.2: STAGING TEST — also send the CSP as a real HTTP header. The <meta> copy in
+  # index.html can't enforce frame-ancestors (browsers ignore it there). The value is read
+  # from that <meta> tag so the two never drift. Production is untouched until promoted.
+  if [ "${ENV}" = "staging" ]; then
+    HP_ID="${HEADERS_POLICY_ID}" INDEX_HTML="${SCRIPT_DIR_PY}/frontend/index.html" \
+    AWS_REGION="${AWS_REGION}" python3 - <<'PY' || echo "   ⚠️  CSP header not updated (see error above); deploy continues"
+import json, os, re, subprocess, sys
+html = open(os.environ["INDEX_HTML"], encoding="utf-8").read()
+m = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', html)
+if not m:
+    sys.exit("   ✗ CSP <meta> tag not found in index.html")
+csp = m.group(1).strip()
+def aws(*a):
+    r = subprocess.run(["aws", "cloudfront", *a, "--output", "json"], capture_output=True, text=True)
+    if r.returncode:
+        sys.exit("   ✗ aws cloudfront " + a[0] + ": " + r.stderr.strip()[:300])
+    return json.loads(r.stdout or "{}")
+got = aws("get-response-headers-policy-config", "--id", os.environ["HP_ID"])
+cfg, etag = got["ResponseHeadersPolicyConfig"], got["ETag"]
+want = {"ContentSecurityPolicy": csp, "Override": True}
+sec = cfg.setdefault("SecurityHeadersConfig", {})
+if sec.get("ContentSecurityPolicy") == want:
+    print("   - CSP response header already current (staging)")
+else:
+    sec["ContentSecurityPolicy"] = want
+    aws("update-response-headers-policy", "--id", os.environ["HP_ID"], "--if-match", etag,
+        "--response-headers-policy-config", json.dumps(cfg))
+    print("   ✓ CSP response header set from index.html <meta> (staging test)")
+PY
+  fi
+
   # ── STEP 12: CloudFront distribution ──────────────────────────────────────
   echo "▶  12/15  CloudFront distribution"
 
