@@ -20,8 +20,9 @@ CartWise: a serverless AWS grocery-savings app. It pulls Publix weekly-ad and di
 - C:\Projects\Cartwise\staging — branch `staging` (linked git worktree). All work happens here.
 - C:\Projects\Cartwise\production — branch `main` (main worktree). Edit only for a hotfix Ben
   asks for, then back-port it to staging or the next merge reverts it.
-- Remote: github.com/bjmoore123/Cartwise. `docs/promotion-checklist.md` and design doc §15
-  still describe the old "staging has no git, promote with `cp -r`" setup.
+- Remote: github.com/bjmoore123/Cartwise. Promote by fast-forward merge (`git -C
+  /c/Projects/Cartwise/production merge --ff-only staging`); see `docs/promotion-checklist.md`.
+  Design doc §15 still describes the old "staging has no git, promote with `cp -r`" setup.
 - Source is identical for both; `deploy.sh` picks everything that differs from `ENV`
   (resource prefix, hosts, cookie names `session`/`session_stg`, email sender name).
 
