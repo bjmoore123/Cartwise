@@ -6,9 +6,11 @@
 <!-- PDC-07/21: Security headers via meta tags -->
 <!-- PDC-21: connect-src restricted to known API domains (was wildcard *) -->
 <!-- PDC-21: All inline handlers removed — unsafe-inline no longer needed in script-src -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://cartwise.shopping https://*.cartwise.shopping; img-src 'self' data: https:; frame-ancestors 'none';">
+<!-- v9.15.2: frame-ancestors and X-Frame-Options removed from <meta> (browsers ignore them here).
+     Framing is blocked by CloudFront headers: X-Frame-Options: DENY, and on staging the CSP
+     header (deploy.sh copies this policy and adds frame-ancestors 'none'). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://cartwise.shopping https://*.cartwise.shopping; img-src 'self' data: https:;">
 <meta http-equiv="X-Content-Type-Options" content="nosniff">
-<meta http-equiv="X-Frame-Options" content="DENY">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta http-equiv="Permissions-Policy" content="camera=(), microphone=(), geolocation=()">
 <title>Cartwise</title>

@@ -1164,7 +1164,11 @@ html = open(os.environ["INDEX_HTML"], encoding="utf-8").read()
 m = re.search(r'<meta http-equiv="Content-Security-Policy" content="([^"]+)"', html)
 if not m:
     sys.exit("   ✗ CSP <meta> tag not found in index.html")
-csp = m.group(1).strip()
+csp = m.group(1).strip().rstrip(";")
+# frame-ancestors only works as a header, so it lives here, not in the <meta> tag
+if "frame-ancestors" not in csp:
+    csp += "; frame-ancestors 'none'"
+csp += ";"
 def aws(*a):
     r = subprocess.run(["aws", "cloudfront", *a, "--output", "json"], capture_output=True, text=True)
     if r.returncode:

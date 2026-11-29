@@ -5,6 +5,8 @@ Covers what the API checks (tools/smoke_staging.py) can't see:
   the Sign In button recovers after a validation error, deal and match cards render,
   the deal modal opens and draws its price chart, the admin page loads, and the page
   logs no JavaScript errors or CSP violations (which catch a stray inline script/onclick).
+  Console warnings count as errors too, e.g. a frame-ancestors or X-Frame-Options <meta> tag
+  coming back (v9.15.2 removed them; browsers ignore them there).
 
   python tools/smoke_browser.py             # headless; exit 1 if any check fails
   python tools/smoke_browser.py --headed    # watch it run
@@ -30,11 +32,6 @@ except ImportError:
 SHOTS = os.path.join(os.path.dirname(__file__), "..", "smoke_screens")
 T = 20_000   # ms: generous for a cold Lambda + ~1,400 deals rendering
 
-# Known, harmless console warnings: index.html sets frame-ancestors and X-Frame-Options in
-# <meta> tags, which browsers ignore there. CloudFront sends X-Frame-Options: DENY as a real
-# header, so framing is still blocked.
-KNOWN_WARNINGS = ("'frame-ancestors' is ignored when delivered via a <meta> element",
-                  "X-Frame-Options may only be set via an HTTP header")
 
 
 def shot(page, name):
@@ -89,12 +86,8 @@ def run(headed=False):
         t = m.text
         if t.startswith("Failed to load resource"):
             return                                  # covered (with the URL) by on_response
-        if any(k in t for k in KNOWN_WARNINGS):
-            notes.add(t.split(".")[0])
-            return
         errors.append(t)
 
-    notes = set()
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=not headed)
         ctx = browser.new_context(viewport={"width": 1280, "height": 900})
@@ -200,8 +193,6 @@ def run(headed=False):
         check("no unexpected API errors", not bad_calls, "; ".join(bad_calls)[:300])
 
         browser.close()
-    for n in sorted(notes):
-        print(f"NOTE  known browser warning (not a failure): {n}")
     return finish()
 
 
