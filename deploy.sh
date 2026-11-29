@@ -16,6 +16,9 @@
 # =============================================================================
 
 export MSYS_NO_PATHCONV=1
+# v9.15.2: inline python prints ✓/…; on Windows, output redirected to a file defaults to
+# cp1252 and crashed the upload check. Force UTF-8 for every python call in this script.
+export PYTHONIOENCODING=utf-8
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_DIR_PY="$(cygpath -w "${SCRIPT_DIR}" 2>/dev/null || echo "${SCRIPT_DIR}")"
 TMPDIR_PY="$(cygpath -w "$(mktemp -d)" 2>/dev/null || mktemp -d)"
@@ -1593,7 +1596,7 @@ print(json.dumps({'Changes': changes}))
   # Static website hosting can stay enabled (harmless) but direct HTTP access
   # is blocked by the public access block applied in Step 12.
   echo "▶  15/15  CloudFront domain active"
-  ok "App served at: https://${APP_DOMAIN}"
+  ok "App served at: https://${SITE_DOMAIN}"   # v9.15.2: was APP_DOMAIN (wrong on staging)
   ok "API served at: https://${API_SUBDOMAIN}"
 
 fi  # end CloudFront block
