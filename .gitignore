@@ -10,6 +10,9 @@ archive/
 cf_staging_fix.json
 .claude/settings.local.json
 
+# tools/smoke_browser.py failure screenshots (can show user emails)
+smoke_screens/
+
 # Local env files (may hold secrets)
 .env
 *.env

@@ -4,7 +4,9 @@
       "Bash(python -m pytest *)",
       "Bash(bash tools/deploy_staging.sh *)",
       "Bash(python tools/smoke_staging.py)",
-      "Bash(python tools/smoke_staging.py *)"
+      "Bash(python tools/smoke_staging.py *)",
+      "Bash(python tools/smoke_browser.py)",
+      "Bash(python tools/smoke_browser.py *)"
     ],
     "ask": [
       "Bash(bash deploy.sh *)",

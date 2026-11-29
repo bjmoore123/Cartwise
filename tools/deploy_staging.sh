@@ -21,6 +21,15 @@ if [ "${SKIP_SMOKE:-}" = "1" ]; then
   echo "Smoke test skipped (SKIP_SMOKE=1)."
 else
   echo ""
-  echo "▶  Smoke test"
+  echo "▶  Smoke test (API)"
   python tools/smoke_staging.py
+  # v9.15.2: layer 2, real browser. Skipped with a note if Playwright isn't installed.
+  echo ""
+  echo "▶  Smoke test (browser)"
+  if python -c "import playwright" 2>/dev/null; then
+    python tools/smoke_browser.py
+  else
+    echo "Skipped: Playwright not installed (python -m pip install playwright &&"
+    echo "         python -m playwright install chromium)"
+  fi
 fi

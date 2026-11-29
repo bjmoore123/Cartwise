@@ -36,6 +36,11 @@ CartWise: a serverless AWS grocery-savings app. It pulls Publix weekly-ad and di
 - Staging smoke test (API only): `python tools/smoke_staging.py`. Signs in as
   moore.ben+smoke@gmail.com (PIN in SSM `/cartwise-staging/smoke-pin`, store 681, alerts off);
   `--setup` recreates that account. It never prints secrets; keep it that way.
+- Staging smoke test (browser): `python tools/smoke_browser.py` (`--headed` to watch). Headless
+  Chromium via Playwright for Python (`python -m pip install playwright && python -m playwright
+  install chromium`). Checks sign-in recovery, cards, matches, modal chart, admin, and fails on
+  any CSP violation or JS error. Failure screenshots go to smoke_screens/ (git-ignored).
+  Waits must use function form (`"() => ..."`): string expressions need eval, which CSP blocks.
 - Staging email check: `bash tools/test_emails.sh` (sends one of every email type)
 - Never run a production deploy, teardown.sh, or git push. Ben does those.
 
