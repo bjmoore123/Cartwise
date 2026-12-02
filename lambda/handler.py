@@ -19,7 +19,7 @@ from feedback import submit_feedback
 from admin    import (
     admin_login, admin_logout_session, admin_session_info,
     admin_list_users, admin_create_user, admin_get_user, admin_delete_user,
-    admin_reset_pin, admin_reset_email, admin_patch_prefs, admin_clear_items,
+    admin_reset_pin, admin_reset_email, admin_patch_prefs, admin_clear_items, admin_report_exclude,
     admin_resend_verification,
     admin_metrics, admin_send_report, admin_user_timeline, admin_inbound_logs, admin_feedback_list, admin_feedback_update,
     get_scrape_logs, invoke_scraper, get_log_tail,
@@ -32,9 +32,15 @@ def handler(event, context):
     # Only a direct invoke can look like this: HTTP requests always carry requestContext.
     # v9.14: deploy.sh calls this once per deploy to preserve each account's history (idempotent).
     if event.get("source") == "history-migration" and "requestContext" not in event:
-        from timeline import migrate
+        from timeline import migrate, backfill_alert_days
         import json as _json
-        return {"statusCode": 200, "body": _json.dumps(migrate())}
+        out = migrate()
+        try:
+            out.update(backfill_alert_days())          # v9.16, once
+        except Exception as e:
+            print(f"[CW] backfill_alert_days: {e}")
+            out["alert_days"] = "failed"
+        return {"statusCode": 200, "body": _json.dumps(out)}
 
     if event.get("source") == "admin-weekly-report" and "requestContext" not in event:
         from report import send_report
@@ -119,6 +125,7 @@ def handler(event, context):
         if action == "reset-email" and method == "POST": return admin_reset_email(event, body, uemail)
         if action == "prefs"       and method == "PUT":  return admin_patch_prefs(event, body, uemail)
         if action == "items"       and method == "DELETE": return admin_clear_items(event, uemail)
+        if action == "report-exclude" and method == "POST": return admin_report_exclude(event, body, uemail)   # v9.16
         if action == "resend-verification" and method == "POST": return admin_resend_verification(event, uemail)
         if action == "timeline"    and method == "GET":  return admin_user_timeline(event, uemail)
 

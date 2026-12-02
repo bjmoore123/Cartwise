@@ -25,6 +25,7 @@ from auth import register
 import metrics          # v9.12: top-level, so the deploy smoke test catches a missing module
 import report
 import segments         # v9.14
+from shared.usage import report_window, excluded as usage_excluded   # v9.16
 import timeline
 
 
@@ -153,6 +154,7 @@ def admin_list_users(event):
 
         users = []
         _now = datetime.now(timezone.utc)
+        _win = report_window(_now)              # v9.16: the same report week as Admin → Reports
         for u in items:
             if u.get("email") == "__meta__": continue
             p = u.get("prefs") or {}
@@ -180,7 +182,10 @@ def admin_list_users(event):
                 "alerts_on":            p.get("email_enabled", True) is not False,
                 # v9.14: groups this account is in (same definitions as Admin → Reports), and the
                 # fields those groups' extra column shows
-                "segments":             segments.tags(u, _now),
+                "segments":             segments.tags(u, _now, _win),
+                # v9.16: left out of reports (switched off here, or a +smoke / +test address)
+                "report_exclude":       usage_excluded(u),
+                "report_exclude_auto":  usage_excluded({"email": u["email"]}),
                 "alerts_off":           (segments.alerts_off_at(u).isoformat() if segments.alerts_off_at(u) else ""),
                 "alerts_off_via":       u.get("alerts_off_via", ""),
                 "complained_at":        u.get("complained_at", ""),
@@ -245,9 +250,10 @@ def admin_create_user(event, body):
 @require_admin
 def admin_delete_user(event, email: str):
     if not email: return err("Missing email.")
-    users_table.delete_item(Key={"email": email})
+    gone = users_table.delete_item(Key={"email": email}, ReturnValues="ALL_OLD").get("Attributes")
     revoked = revoke_sessions(email)            # v9.5
-    count_deleted_user()
+    if gone:                                    # v9.16: only a real deletion, and not admin/test accounts
+        count_deleted_user(gone)
     return ok({"message": f"User {email} deleted ({revoked} session{'s' if revoked != 1 else ''} signed out)."})
 
 
@@ -309,6 +315,32 @@ def admin_patch_prefs(event, body, email: str):
         ExpressionAttributeValues={":p": merged, **vals},
     )
     return ok({"message": f"Prefs updated for {email}.", "prefs": merged})
+
+
+@require_admin
+def admin_report_exclude(event, body, email: str):
+    """v9.16: POST /admin/users/{email}/report-exclude {"exclude": true|false}. Leaves an admin or
+    test account out of every Reports number (it still gets emails and stays in the Users list).
+    +smoke / +test addresses are always left out; this switch can't put them back in."""
+    exclude = (body or {}).get("exclude")
+    if not isinstance(exclude, bool):
+        return err("exclude must be true or false.")
+    try:
+        if exclude:
+            users_table.update_item(Key={"email": email}, UpdateExpression="SET report_exclude = :t",
+                                    ConditionExpression="attribute_exists(email)",
+                                    ExpressionAttributeValues={":t": True})
+        else:
+            users_table.update_item(Key={"email": email}, UpdateExpression="REMOVE report_exclude",
+                                    ConditionExpression="attribute_exists(email)")
+    except Exception as e:
+        if "ConditionalCheckFailed" in str(e):
+            return err("User not found.", 404)
+        raise
+    auto = usage_excluded({"email": email})
+    return ok({"message": (f"{email} is left out of reports." if exclude or auto
+                           else f"{email} is counted in reports again."),
+               "report_exclude": bool(exclude or auto), "report_exclude_auto": auto})
 
 
 @require_admin

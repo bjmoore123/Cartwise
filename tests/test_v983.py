@@ -49,7 +49,7 @@ def test_table_has_sortable_headers():
     root = os.path.join(os.path.dirname(__file__), "..")
     html = open(os.path.join(root, "frontend", "index.html"), encoding="utf-8").read()
     js = open(os.path.join(root, "frontend", "app.js"), encoding="utf-8").read()
-    for key in ("email", "notify", "store", "items", "joined", "last_login"):
+    for key in ("email", "store", "items", "joined", "last_login"):      # v9.16: Notify To is in the Email cell
         assert f'data-action="admin-sort-users" data-sort="{key}"' in html
         assert f"{key}:" in js[js.index("const ADMIN_USER_SORT"):js.index("const ADMIN_SORT_FIRST_DIR")]
     assert "if (action === 'admin-sort-users')" in js

@@ -255,11 +255,12 @@ class TestAttention:
         assert m["verification"]["reminders_finished"] == 1
         assert any(a["text"].startswith("1 account still unverified after all 4 reminders") for a in m["attention"])
 
-    def test_deal_fetch_alarm_waits_for_eight_days(self, dynamodb_tables):
-        just_over_7 = self._m([], [{"started_at": iso(7, 1), "errors": []}])                 # Wednesday, run not logged yet
-        assert not any("deal-fetch" in a["text"] for a in just_over_7["attention"])
-        late = self._m([], [{"started_at": iso(9), "errors": []}])
-        assert any("The last deal-fetch run was 9 days ago" in a["text"] for a in late["attention"])
+    def test_deal_fetch_alarm_waits_for_a_day_and_a_half(self, dynamodb_tables):
+        # v9.16: deals are fetched daily now (was: weekly, alarm after 8 days)
+        one_day = self._m([], [{"started_at": iso(1, 1), "errors": []}])
+        assert not any("deal-fetch" in a["text"] for a in one_day["attention"])
+        late = self._m([], [{"started_at": iso(2), "errors": []}])
+        assert any("The last deal-fetch run was 2.0 days ago" in a["text"] for a in late["attention"])
         none = self._m([], [])
         assert any("No deal-fetch run has been recorded" in a["text"] for a in none["attention"])
 
@@ -274,7 +275,8 @@ class TestPages:
         assert 'colspan="8"' in self.js and 'colspan="7"' not in self.js[self.js.index("function adminLoadUsers"):self.js.index("function adminUserPage")]
 
     def test_reports_page_and_email_show_usage(self):
-        assert "How people use Cartwise" in self.js and "Engaged this week" in self.js
+        # v9.16: the headline is "Alert recipients engaged" (was "Engaged this week")
+        assert "How people use Cartwise" in self.js and "Alert recipients engaged" in self.js
         assert "unverified_over_28d" not in self.js
         rep = open(os.path.join(_ROOT, "lambda", "report.py"), encoding="utf-8").read()
-        assert "How people use Cartwise" in rep and "Engaged this week" in rep and "unverified_over_28d" not in rep
+        assert "How people use Cartwise" in rep and "Alert recipients engaged" in rep and "unverified_over_28d" not in rep

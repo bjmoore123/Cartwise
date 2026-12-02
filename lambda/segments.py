@@ -5,19 +5,24 @@ it lists exactly the accounts tagged with that group on Admin → Users. Both co
 tags() below, so a count and its list can't disagree.
 
 Pure functions over one account row and `now`; no AWS.
+
+v9.16: the "_7" groups are the report week (the last full ad week, Wednesday to Tuesday,
+usage.report_window) when tags() is given that window, as Reports, Users and the timeline do.
+Without one they are the last 7 days, as before. Accounts left out of reports (usage.excluded)
+are in one group only: "excluded".
 """
 from datetime import datetime, timedelta
 
-from shared.usage import parse, day_key
+from shared.usage import parse, day_key, excluded, window_days, report_window
 
 # key: (group, label, help, extra column for the Users list: (header, field) or None)
 CATALOG = {
     # How people use Cartwise
-    "use_both_7":   ("Usage", "Email and site, last 7 days", "Opened a weekly alert and used the site", None),
-    "use_email_7":  ("Usage", "Email only, last 7 days", "Opened or clicked a weekly alert; no site use", ("Last alert opened", "last_alert_open_at")),
-    "use_site_7":   ("Usage", "Site only, last 7 days", "Used the site; no alert opened", ("Last on the site", "site_last")),
-    "use_none_7":   ("Usage", "Not seen, last 7 days", "No site use and no alert opened", None),
-    "engaged_7":    ("Usage", "Engaged, last 7 days", "Opened a weekly alert or used the site", None),
+    "use_both_7":   ("Usage", "Email and site, report week", "Opened a weekly alert and used the site", None),
+    "use_email_7":  ("Usage", "Email only, report week", "Opened or clicked a weekly alert; no site use", ("Last alert opened", "last_alert_open_at")),
+    "use_site_7":   ("Usage", "Site only, report week", "Used the site; no alert opened", ("Last on the site", "site_last")),
+    "use_none_7":   ("Usage", "Not seen, report week", "No site use and no alert opened", None),
+    "engaged_7":    ("Usage", "Engaged, report week", "Opened a weekly alert or used the site", None),
     "use_both_30":  ("Usage", "Email and site, last 30 days", "Opened a weekly alert and used the site", None),
     "use_email_30": ("Usage", "Email only, last 30 days", "Opened or clicked a weekly alert; no site use", ("Last alert opened", "last_alert_open_at")),
     "use_site_30":  ("Usage", "Site only, last 30 days", "Used the site; no alert opened", ("Last on the site", "site_last")),
@@ -29,42 +34,43 @@ CATALOG = {
     # Email
     "alerts_off":   ("Email", "Alerts turned off", "Unsubscribed, turned off in Notifications, by an admin, or after a spam complaint",
                      ("Turned off", "alerts_off")),
-    "unsub_7":      ("Email", "Unsubscribed in the last 7 days", "Alerts turned off in the last 7 days", ("Turned off", "alerts_off")),
+    "unsub_7":      ("Email", "Alerts turned off in the report week", "Unsubscribe link, Notifications, admin or spam complaint", ("Turned off", "alerts_off")),
     "spam":         ("Email", "Marked an email as spam", "Unsubscribed automatically", ("Marked as spam", "complained_at")),
-    "spam_7":       ("Email", "Marked as spam in the last 7 days", "Unsubscribed automatically", ("Marked as spam", "complained_at")),
+    "spam_7":       ("Email", "Marked as spam in the report week", "Unsubscribed automatically", ("Marked as spam", "complained_at")),
     "bounced":      ("Email", "Address bounced", "Resend reported a permanent bounce", ("Bounced", "email_bounced_at")),
     "alert_recipient": ("Email", "Getting weekly alerts", "Verified, alerts on, store and list set", None),
     # Verification
-    "unverified":           ("Verification", "Unverified", "Email address not verified", ("Verify emails", "verify_emails")),
-    "unverified_new_30":    ("Verification", "Signed up in 30 days, still unverified", "", ("Verify emails", "verify_emails")),
+    "unverified":           ("Verification", "Unverified", "Email address not verified", None),
+    "unverified_new_30":    ("Verification", "Signed up in 30 days, still unverified", "", None),
     "unverified_reminding": ("Verification", "Unverified, reminders still going", "One reminder a week, 4 in all", ("Reminders sent", "verify_reminders")),
     "unverified_finished":  ("Verification", "Unverified after all 4 reminders", "The last link has expired", ("Last reminder", "last_verify_reminder_at")),
-    "unverified_no_email":  ("Verification", "Unverified, no verification email on record", "", ("Joined", "created_at")),
+    "unverified_no_email":  ("Verification", "Unverified, no verification email on record", "", None),
     "unverified_unsub":     ("Verification", "Unverified and unsubscribed", "", ("Turned off", "alerts_off")),
     # Setup (each funnel step's drop-off)
-    "new_7":        ("Setup", "Signed up in the last 7 days", "", ("Joined", "created_at")),
-    "stop_verify":  ("Setup", "Stopped before verifying", "Signed up, not verified", ("Joined", "created_at")),
-    "stop_store":   ("Setup", "Stopped before choosing a store", "Verified, no store", ("Joined", "created_at")),
-    "stop_list":    ("Setup", "Stopped before starting a list", "Store chosen, no items", ("Joined", "created_at")),
-    "stop_alerts":  ("Setup", "List started, alerts off", "Store and items set, alerts turned off", ("Turned off", "alerts_off")),
+    "new_7":        ("Setup", "Signed up in the report week", "", None),
+    "stop_verify":  ("Setup", "Stopped before verifying", "Signed up, not verified", None),
+    "stop_store":   ("Setup", "Stopped before choosing a store", "Verified, no store", None),
+    "stop_list":    ("Setup", "Stopped before adding a list item", "Verified, store chosen, no list items", None),
+    "stop_alerts":  ("Setup", "Has list items, alerts off", "Verified, store and list items set, alerts turned off", ("Turned off", "alerts_off")),
     "no_store":     ("Setup", "No store", "", None),
-    "empty_list":   ("Setup", "Empty list", "", None),
+    "empty_list":   ("Setup", "No list items", "", None),
     "history_gaps": ("Data", "History incomplete", "Some history before tracking started was not recorded", ("Missing", "history_gaps")),
+    "excluded":     ("Data", "Left out of reports", "Admin or test account (switched off in Users, or a +smoke / +test address); not counted on Reports", None),
     # v9.14.2: the rest of the Reports numbers that count people
     "verified":           ("Verification", "Verified", "Email address verified", None),
     "verified_24h_30":    ("Verification", "Signed up in 30 days, verified within 24 hours", "", ("Verified", "verified_at")),
     "verified_7d_30":     ("Verification", "Signed up in 30 days, verified within 7 days", "", ("Verified", "verified_at")),
     "verified_unknown_30": ("Verification", "Signed up in 30 days, verified, time not recorded",
-                            "Verified before v9.12 started recording the time", ("Joined", "created_at")),
-    "signed_in_7":        ("Usage", "Signed in, last 7 days", "Entered their PIN in the last 7 days", ("Last sign-in", "last_login")),
+                            "Verified before v9.12 started recording the time", None),
+    "signed_in_7":        ("Usage", "Signed in, last 7 days", "Entered their PIN in the last 7 days (rolling, not the report week)", ("Last sign-in", "last_login")),
     "signed_in_30":       ("Usage", "Signed in, last 30 days", "Entered their PIN in the last 30 days", ("Last sign-in", "last_login")),
-    "never_signed_in":    ("Usage", "No sign-in on record", "", ("Joined", "created_at")),
-    "recipient_engaged_7":  ("Usage", "Alert recipients engaged, last 7 days", "Getting weekly alerts and opened one or used the site", None),
+    "never_signed_in":    ("Usage", "No sign-in on record", "", None),
+    "recipient_engaged_7":  ("Usage", "Alert recipients engaged, report week", "Getting weekly alerts and opened one or used the site", None),
     "recipient_engaged_30": ("Usage", "Alert recipients engaged, last 30 days", "Getting weekly alerts and opened one or used the site", None),
     "reach_store":        ("Setup", "Verified and chose a store", "", None),
-    "reach_list":         ("Setup", "Verified, store chosen and list started", "", None),
-    "with_list":          ("Setup", "Has a list", "At least one item", None),
-    "new_30":             ("Setup", "Signed up in the last 30 days", "", ("Joined", "created_at")),
+    "reach_list":         ("Setup", "Verified, store chosen and a list item", "", None),
+    "with_list":          ("Setup", "Has a list item", "At least one item on the list", None),
+    "new_30":             ("Setup", "Signed up in the last 30 days", "", None),
 }
 GROUPS = ("Usage", "Email", "Verification", "Setup", "Data")
 
@@ -100,6 +106,18 @@ def has_list(p: dict) -> bool:
     return any(isinstance(i, str) and i.strip() for i in (p.get("items") or []))
 
 
+def route_in(u, start, end) -> str:
+    """v9.16: like route(), for a past window [start, end). The days kept on the account
+    (site_day_list, alert_days) say whether it was used then, even if it has been used since."""
+    days = set(window_days(start, end))
+
+    def _hit(day_list, last):
+        return bool(days & set(day_list or [])) or bool(last and start <= last < end)
+    s_on = _hit(u.get("site_day_list"), site_last(u))
+    m_on = _hit(u.get("alert_days"), mail_last(u))
+    return "both" if s_on and m_on else "site" if s_on else "email" if m_on else "none"
+
+
 def recipient(u) -> bool:
     p = u.get("prefs") or {}
     return verified(u) and bool(p.get("store_id")) and has_list(p) and alerts_on(u)
@@ -117,15 +135,23 @@ def alerts_off_at(u):
     return parse(u.get("alerts_off_at")) or parse(u.get("unsubscribed_at")) or parse(u.get("complained_at"))
 
 
-def tags(u: dict, now) -> list:
-    """Every group this account belongs to."""
+def tags(u: dict, now, win=None) -> list:
+    """Every group this account belongs to. win = (start, end) of the report week (v9.16);
+    None = the last 7 days."""
     if not u.get("email") or u.get("email") == "__meta__":
         return []
+    if excluded(u):                                   # v9.16: in no report group
+        return ["excluded"]
     out = []
     p = u.get("prefs") or {}
     created = parse(u.get("created_at"))
+    w_start, w_end = win if win else (now - timedelta(days=7), None)
+
+    def _in_week(d):
+        return bool(d and d >= w_start and (w_end is None or d < w_end))
+    r7 = route_in(u, *win) if win else route(u, now, 7)
     for days in (7, 30):
-        r = route(u, now, days)
+        r = r7 if days == 7 else route(u, now, days)
         out.append({"both": f"use_both_{days}", "email": f"use_email_{days}",
                     "site": f"use_site_{days}", "none": f"use_none_{days}"}[r])
         if r != "none":
@@ -136,7 +162,7 @@ def tags(u: dict, now) -> list:
             out.append("recipient_unengaged_30")
         else:
             out.append("recipient_engaged_30")
-        if route(u, now, 7) != "none":
+        if r7 != "none":
             out.append("recipient_engaged_7")
     login = parse(u.get("last_login"))
     if login and login >= now - timedelta(days=7):
@@ -151,12 +177,12 @@ def tags(u: dict, now) -> list:
     if not alerts_on(u):
         out.append("alerts_off")
         off = alerts_off_at(u)
-        if off and off >= now - timedelta(days=7):
+        if _in_week(off):
             out.append("unsub_7")
     c = parse(u.get("complained_at"))
     if c:
         out.append("spam")
-        if c >= now - timedelta(days=7):
+        if _in_week(c):
             out.append("spam_7")
     if u.get("email_bounced_at"):
         out.append("bounced")
@@ -184,7 +210,7 @@ def tags(u: dict, now) -> list:
         if not alerts_on(u):
             out.append("unverified_unsub")
 
-    if created and created >= now - timedelta(days=7):
+    if _in_week(created):
         out.append("new_7")
     if created and created >= now - timedelta(days=30):
         out.append("new_30")
@@ -211,10 +237,10 @@ def tags(u: dict, now) -> list:
     return out
 
 
-def counts(users, now) -> dict:
+def counts(users, now, win=None) -> dict:
     c = {k: 0 for k in CATALOG}
     for u in users:
-        for t in tags(u, now):
+        for t in tags(u, now, win):
             c[t] += 1
     return c
 

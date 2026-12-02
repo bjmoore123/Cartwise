@@ -119,7 +119,7 @@ def test_notice_popup_once_and_only_for_existing_alert_users():
     assert "if(isFirstLogin) _adDaySeen(true);" in js           # brand-new accounts never see it
     assert "prefs.email_enabled === false" in js                # not for people with alerts off
     assert "if(o.id==='adday-ov') _adDaySeen(true);" in js      # clicking outside also dismisses for good
-    assert "action === 'adday-ok'" in js and "APP_VERSION = '9.15" in js   # v9.15.2: prefix, so point releases pass
+    assert "action === 'adday-ok'" in js and "APP_VERSION = '9.1" in js   # v9.15.2: prefix, so point releases pass (v9.16: 9.1x)
 
 
 class TestAdDatesInEmail:

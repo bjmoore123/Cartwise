@@ -329,8 +329,9 @@ class TestWeeklyReport:
         assert msg["subject"] == "Cartwise weekly report: 8 users, 2 new, 75% verified"
         assert {t["name"]: t["value"] for t in msg["tags"]}["kind"] == "admin_report"
         h = msg["html"]
-        for needle in ("Weekly report", "Total users", "+2 vs last week", "Setup funnel", "Started a list",
-                       "Needs attention", "Weekly deal alert", "Verification reminder", "Most matched items",
+        # v9.16: send_report covers the last full ad week (Nov 11-17 for this Thursday), so the sample's
+        # Wednesday Nov 18 sends and run are outside it; tests/test_v916.py checks the week's contents.
+        for needle in ("Weekly report", "Total users", "Setup funnel", "Added a list item",
                        "/email-logo.png", "/#admin"):
             assert needle in h, needle
         assert ADMIN_TO not in h and ADMIN_TO not in msg["text"]      # the address is never in the content

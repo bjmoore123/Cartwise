@@ -1,8 +1,12 @@
 """lambda/report.py — the weekly admin report email (v9.12).
 
 Sent every Thursday morning (EventBridge rule <app>-admin-report -> this Lambda with
-{"source": "admin-weekly-report"}), the day after the Wednesday deal emails, so each report
-covers one complete weekly cycle. Also: POST /admin/report/send (admin only) sends one now.
+{"source": "admin-weekly-report"}), the day after the Wednesday deal emails. Also: POST
+/admin/report/send (admin only) sends one now.
+
+v9.16: "this week" is the last full ad week (Wednesday to Tuesday, Eastern), so Thursday's
+report covers the ad week that ended the day before: one complete set of alerts and a full week
+of opens for them. Admin and test accounts are left out (see metrics.py).
 
   - Goes only to the admin address in SSM (/publix/feedback-to -> FEEDBACK_TO). The address
     is never sent to the browser or written to logs.
@@ -144,9 +148,17 @@ def _attention(items) -> str:
             f'<table role="presentation" cellpadding="0" cellspacing="0" border="0">{lis}</table></td></tr></table>')
 
 
+def period_label(m: dict) -> str:
+    """v9.16: 'Ad week Nov 25 – Dec 1' (the report week's first and last day)."""
+    w = m["window"]
+    if w.get("kind") == "ad_week" and w.get("first_day"):
+        return f'Ad week {_day(w["first_day"])} – {_day(w["last_day"])}'
+    return f'{_day(w["start"])} – {_day(w["end"])}'
+
+
 def _usage_html(u: dict) -> str:
     d7, d30 = u["d7"], u["d30"]
-    rows = _grid(["", "7 days", "30 days"], [
+    rows = _grid(["", "Report week", "30 days"], [
         ["Email and site", _num(d7["both"]), _num(d30["both"])],
         ["Email only (opened a deal alert)", _num(d7["email_only"]), _num(d30["email_only"])],
         ["Site only (signed in or visited)", _num(d7["site_only"]), _num(d30["site_only"])],
@@ -174,11 +186,14 @@ def build_html(m: dict, site: str = "") -> str:
     h, prev = m["headline"], (m.get("previous") or {})
     g, ver, act, em, eng, val, hl, ls = (m["growth"], m["verification"], m["activity"], m["email"],
                                          m["engagement"], m["value"], m["health"], m["lists"])
-    period = f'{_day(m["window"]["start"])} – {_day(m["window"]["end"])}'
+    period = period_label(m)
     first = "" if prev else "first report"
+    deleted = g.get("deleted_7d") or 0
 
     tiles = (f'<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
-             + _tile("Total users", _num(h["total"]), delta(h["total"], prev.get("total")) or first)
+             + _tile("Total users", _num(h["total"]),
+                     (f'{h["new"]} new, {deleted} deleted' if deleted else "")       # v9.16
+                     or delta(h["total"], prev.get("total")) or first)
              + _tile("New sign-ups", _num(h["new"]),
                      delta(h["new"], g["new_prev"]) if (h["new"] or g["new_prev"]) else "none last week either",
                      left=False)
@@ -186,9 +201,11 @@ def build_html(m: dict, site: str = "") -> str:
              + _tile("Verified", _num(h["verified_rate"], "%"),
                      delta(h["verified_rate"], prev.get("verified_rate"), " pts")
                      or f'{h["verified"]:,} of {h["total"]:,}')
-             + _tile("Engaged this week", _num(h["engaged_7d"]),
-                     delta(h["engaged_7d"], prev.get("engaged_7d"))
-                     or f'{m["usage"]["d7"]["by_email"]} by email · {m["usage"]["d7"]["by_site"]} on the site',
+             # v9.16: engagement among the people who get alerts (was: engaged of all users)
+             + _tile("Alert recipients engaged", f'{h.get("recipients_engaged_7d", 0)} / {h.get("recipients", 0)}',
+                     " · ".join(x for x in (_num(h.get("recipients_rate_7d"), "%"),
+                                            delta(h.get("recipients_engaged_7d"), prev.get("recipients_engaged_7d")))
+                                if x and x != "–"),
                      left=False)
              + "</tr></table>")
 
@@ -233,32 +250,36 @@ def build_html(m: dict, site: str = "") -> str:
     if val["last"]:
         r, p = val["last"], (val["previous"] or {})
         deals = _rows([
-            (f'Users with a list checked ({escape(_day(r["date"]))})', _num(r["users_with_list"])),
+            (f'Users with list items checked (ad week of {escape(_day(r["date"]))})', _num(r["users_with_list"])),
             ("Users with at least one match"
              + (f' <span style="color:{L.MUTED}">({escape(delta(r["users_matched"], p.get("users_matched")))})</span>'
                 if p else ""), f'{r["users_matched"]} · {_num(r["match_rate"], "%")}'),
-            ("Users with a list but no match", _num(r["zero_match"])),
+            ("Users with list items but no match", _num(r["zero_match"])),
             ("Matches found / average per matched user", f'{r["matches_total"]:,} / {_num(r["avg_matches"])}'),
             ("Alert emails sent", _num(r["emails_sent"])),
             ("Matched but not emailed (unverified / opted out)",
              f'{r["skipped_unverified"]} / {r["skipped_opted_out"]}'),
         ])
-        if val["top_items"]:
-            deals += L.p("Most matched items: " + ", ".join(
-                f'{escape(t["item"])} ({t["count"]})' for t in val["top_items"][:8]) + ".",
-                small=True, muted=True, last=True).replace("margin:0 0 0px", "margin:10px 0 0")
+        if val["top_items"] or val.get("top_items_singles"):
+            singles = val.get("top_items_singles") or 0
+            listed = ", ".join(f'{escape(t["item"])} ({t["count"]})' for t in val["top_items"][:8])
+            more = f'{singles} more matched once' if singles else ""
+            deals += L.p("Most matched items: " + ", ".join(x for x in (listed, more) if x) + ".",
+                         small=True, muted=True, last=True).replace("margin:0 0 0px", "margin:10px 0 0")
     else:
-        deals = L.p("No weekly run has been recorded yet. This fills in after the next Wednesday deal email.",
-                    small=True, muted=True)
+        deals = L.p("No alerts were recorded for this ad week.", small=True, muted=True)
 
-    last = hl["last_scrape"]
+    lf = hl.get("last_fetch")
+    last_fetch = (f'{_day(lf["day"])} · {lf["stores"]} stores, {lf["deals"]:,} deals, {lf["emails_sent"]} emails'
+                  + (f', {lf["failed"]} failed' if lf["failed"] else "")) if lf else "–"
     health = _rows([
         ("Signed in during the last 30 days", f'{act["active_30d"]} · {_num(act["active_30d_rate"], "%")}'),
         ("Not seen for 60+ days", _num(act["dormant_60d"])),
         ("Sign-ins / failed sign-ins / lockouts", f'{act["sign_ins"]} / {act["failed_sign_ins"]} / {act["lockouts"]}'),
         ("PIN resets requested / completed", f'{act["pin_resets_requested"]} / {act["pin_resets_done"]}'),
-        ("Deal-fetch runs (with errors)", f'{hl["scrape_runs"]} ({hl["scrape_runs_with_errors"]})'),
-        ("Last deal fetch", f'{_day(last["started_at"])} · {last["stores"]} stores' if last else "–"),
+        ("Days with a deal fetch (with failed stores)", f'{hl.get("fetch_days", 0)} of {m["window"]["days"]} '
+                                                         f'({hl.get("fetch_days_failed", 0)})'),
+        ("Last deal fetch", last_fetch),
         ("Errors logged (last week)", f'{hl["errors"]} ({hl["errors_prev"]})'),
         ("Feedback received / still open", f'{hl["feedback_new"]} / {hl["feedback_open"]}'),
         ("Average list size / empty lists", f'{ls["avg_items_nonempty"]} / {ls["empty_lists"]}'),
@@ -287,13 +308,13 @@ def build_html(m: dict, site: str = "") -> str:
 def build_text(m: dict, site: str = "") -> str:
     h, act, em, eng, val, hl, ver = (m["headline"], m["activity"], m["email"], m["engagement"],
                                      m["value"], m["health"], m["verification"])
-    period = f'{_day(m["window"]["start"])} – {_day(m["window"]["end"])}'
+    period = period_label(m)
     u7, u30 = m["usage"]["d7"], m["usage"]["d30"]
     lines = [f"Total users: {h['total']}   New sign-ups: {h['new']} (previous week {m['growth']['new_prev']})",
              f"Verified: {_num(h['verified_rate'], '%')} ({h['verified']} of {h['total']})   "
-             f"Engaged this week: {h['engaged_7d']}"]
+             f"Alert recipients engaged: {h.get('recipients_engaged_7d', 0)} of {h.get('recipients', 0)}"]
     usage_txt = (f"How people use Cartwise (last 30 days): {u30['both']} email and site, {u30['email_only']} email "
-                 f"only, {u30['site_only']} site only, {u30['none']} not seen. Last 7 days: {u7['engaged']} engaged.")
+                 f"only, {u30['site_only']} site only, {u30['none']} not seen. Report week: {u7['engaged']} engaged.")
     attention = ("Needs attention:\n" + "\n".join(f"- {a['text']}" for a in m["attention"])
                  if m["attention"] else "Nothing needs attention this week.")
     funnel = "Setup funnel:\n" + "\n".join(f"- {s['step']}: {s['count']} ({_num(s['pct'], '%')})" for s in m["funnel"])
@@ -305,11 +326,11 @@ def build_text(m: dict, site: str = "") -> str:
                 f"{eng['bounced']} bounced" if eng["has_data"] else "") + ".")
     if val["last"]:
         r = val["last"]
-        deals = (f"This week's deals ({_day(r['date'])}): {r['users_matched']} of {r['users_with_list']} users with a "
-                 f"list had a match ({_num(r['match_rate'], '%')}); {r['emails_sent']} alert emails sent.")
+        deals = (f"This week's deals (ad week of {_day(r['date'])}): {r['users_matched']} of {r['users_with_list']} "
+                 f"users with list items had a match ({_num(r['match_rate'], '%')}); {r['emails_sent']} alert emails sent.")
     else:
-        deals = "This week's deals: no weekly run recorded yet."
-    health = (f"Health: {hl['scrape_runs']} deal-fetch runs ({hl['scrape_runs_with_errors']} with errors), "
+        deals = "This week's deals: no alerts recorded for this ad week."
+    health = (f"Health: deals fetched on {hl.get('fetch_days', 0)} of {m['window']['days']} days, "
               f"{hl['errors']} errors logged, {hl['feedback_open']} feedback open. "
               f"Sign-ins {act['sign_ins']}, failed {act['failed_sign_ins']}, lockouts {act['lockouts']}.")
     return L.text(f"Cartwise weekly report, {period}", "\n".join(lines), attention, usage_txt, funnel, verify, email,

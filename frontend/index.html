@@ -587,6 +587,21 @@ textarea:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(26,107,60,.1)
 .rpt-attn li.bad::before{background:var(--red)}.rpt-attn li.warn::before{background:var(--amber)}
 .rpt-sec{margin-bottom:26px;min-width:0}
 .rpt-sec-title{font-family:var(--serif);font-size:18px;color:var(--ink);margin-bottom:10px;padding-bottom:6px;border-bottom:1px solid var(--border)}
+.rpt-sec-sub{font-family:inherit;font-size:12px;color:var(--ink-soft);margin-left:6px}
+/* v9.16: tables shrink to fit before they scroll (scroll is the last resort, on phones) */
+.rpt-scroll{overflow-x:auto}
+.rpt-use td,.rpt-use th{padding-left:10px}
+.rpt-use td:not(:first-child){white-space:normal}
+.rpt-tbl th:last-child,.rpt-tbl td:last-child{padding-right:3px}   /* the links' 2px padding stuck out and made a scrollbar */
+@media print{
+  .topbar,.sidebar,.adm-sidebar,#verify-banner,#admin-scrape-bar,[data-action="admin-sign-out"],.rpt-hint,#apage-reports .abn{display:none!important}
+  .adm-layout{display:block}
+  .rpt-sec,.rpt-tile,.rpt-chart,.rpt-attn,.rpt-kv tr,.rpt-tbl tr,.stat-list li{break-inside:avoid;page-break-inside:avoid}
+  .rpt-sec-title{break-after:avoid;page-break-after:avoid}
+  .rpt-scroll,[style*="overflow-x:auto"]{overflow:visible!important}
+  .rpt-link{text-decoration:none}
+  body{background:#fff}
+}
 .rpt-h3{font-size:12px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-soft);margin:18px 0 8px}
 .rpt-two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 28px}
 @media(max-width:760px){.rpt-two{grid-template-columns:minmax(0,1fr)}}
@@ -645,6 +660,7 @@ textarea:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(26,107,60,.1)
 .use-chips{margin-top:3px;display:flex;gap:4px}
 .use-chip{font-size:10px;font-weight:700;padding:1px 6px;border-radius:9px;letter-spacing:.02em}
 .use-chip.s{background:#fdf1d8;color:#8a5a00}.use-chip.e{background:var(--green-bg);color:var(--green)}
+.use-chip.x{background:#ece9e1;color:var(--ink-mid)}                                   /* v9.16: left out of reports */
 .use-none{font-size:10px;color:var(--ink-soft)}
 .vcount{display:inline-block;min-width:22px;padding:1px 7px;border-radius:10px;background:var(--amber-bg);color:#8a5a00;font-weight:800;font-size:12px}
 .vcount.zero{background:var(--red-bg);color:var(--red)}
@@ -1253,7 +1269,7 @@ a.deal-card-save.is-clip:hover{text-decoration:underline}
             <div id="admin-seg-banner" class="seg-banner" style="display:none" role="status"></div>
             <div style="overflow-x:auto">
               <table class="admin-tbl">
-                <thead id="admin-users-head"><tr><th class="sortable" data-sort="email"><button type="button" data-action="admin-sort-users" data-sort="email">Email<span class="sort-ind"></span></button></th><th class="sortable" data-sort="notify"><button type="button" data-action="admin-sort-users" data-sort="notify">Notify To<span class="sort-ind"></span></button></th><th class="sortable" data-sort="store"><button type="button" data-action="admin-sort-users" data-sort="store">Store<span class="sort-ind"></span></button></th><th class="sortable" data-sort="items"><button type="button" data-action="admin-sort-users" data-sort="items">Items<span class="sort-ind"></span></button></th><th class="sortable" data-sort="verify" title="Verification emails actually sent to unverified accounts (sign-up, resends and reminders)"><button type="button" data-action="admin-sort-users" data-sort="verify">Verify Emails<span class="sort-ind"></span></button></th><th class="sortable" data-sort="joined"><button type="button" data-action="admin-sort-users" data-sort="joined">Joined<span class="sort-ind"></span></button></th><th class="sortable" data-sort="last_login" title="Latest site use or weekly-alert open; chips show which in the last 30 days"><button type="button" data-action="admin-sort-users" data-sort="last_login">Last Active<span class="sort-ind"></span></button></th><th class="sortable" data-sort="seg" id="admin-seg-th" style="display:none"><button type="button" data-action="admin-sort-users" data-sort="seg"><span id="admin-seg-th-lbl"></span><span class="sort-ind"></span></button></th><th>Actions</th></tr></thead>
+                <thead id="admin-users-head"><tr><th class="sortable" data-sort="email"><button type="button" data-action="admin-sort-users" data-sort="email">Email<span class="sort-ind"></span></button></th><th class="sortable" data-sort="store"><button type="button" data-action="admin-sort-users" data-sort="store">Store<span class="sort-ind"></span></button></th><th class="sortable" data-sort="items"><button type="button" data-action="admin-sort-users" data-sort="items">Items<span class="sort-ind"></span></button></th><th class="sortable" data-sort="verify" title="Verification emails actually sent to unverified accounts (sign-up, resends and reminders)"><button type="button" data-action="admin-sort-users" data-sort="verify">Verify Emails<span class="sort-ind"></span></button></th><th class="sortable" data-sort="joined"><button type="button" data-action="admin-sort-users" data-sort="joined">Joined<span class="sort-ind"></span></button></th><th class="sortable" data-sort="last_login" title="Latest site use or weekly-alert open; chips show which in the last 30 days"><button type="button" data-action="admin-sort-users" data-sort="last_login">Last Active<span class="sort-ind"></span></button></th><th class="sortable" data-sort="seg" id="admin-seg-th" style="display:none"><button type="button" data-action="admin-sort-users" data-sort="seg"><span id="admin-seg-th-lbl"></span><span class="sort-ind"></span></button></th><th>Actions</th></tr></thead>
                 <tbody id="admin-tbody"><tr><td colspan="7" style="color:var(--ink-soft);font-size:13px;padding:16px">Loading…</td></tr></tbody>
               </table>
             </div>

@@ -650,7 +650,7 @@ async function recheckVerified() {
 // ═══════════════════════════════════════════════════════════════════
 // FEEDBACK (v9.9)
 // ═══════════════════════════════════════════════════════════════════
-const APP_VERSION = '9.15.2';
+const APP_VERSION = '9.16';
 const FB_MAX = 2000;
 function openFeedback() {
   closeMobileNav && closeMobileNav();
@@ -2774,6 +2774,13 @@ function rptBars(list, labelKey, countKey, color, filterType){
     <div class="sl-bar-wrap"><div class="sl-bar" style="width:${Math.round(x[countKey]/max*100)}%${color?`;background:${color}`:''}"></div></div>
     <span class="sl-ct">${ct(x)}</span></li>`).join('')}</ul>`;
 }
+// v9.16: rows with a count of 1 are left out (the server sends how many) and summed in one line
+function rptBarsOnes(list, ones, type, what, empty){
+  const key = type==='loc' ? 'location' : 'item', noun = type==='loc' ? 'locations' : 'items';
+  const more = ones ? `<div class="rpt-note" style="margin-top:4px">+${rptN(ones)} more ${noun} ${escH(what)}</div>` : '';
+  if(!list.length) return ones ? `<div class="rpt-empty">All ${rptN(ones)} ${noun} ${escH(what)}.</div>` : `<div class="rpt-empty">${escH(empty)}</div>`;
+  return rptBars(list, key, 'count', null, type) + more;
+}
 // One small chart: a single measure over the weekly snapshots. type: 'bar' (counts per week)
 // or 'line' (a level over time). Hover or focus a week for its value.
 function rptChart(title, points, type, fmt, unit){
@@ -2815,17 +2822,21 @@ function rptRender(m){
   const h=m.headline, prev=m.previous||{}, g=m.growth, ver=m.verification, act=m.activity, em=m.email,
         eng=m.engagement, val=m.value, hl=m.health, ls=m.lists;
   const first = m.previous ? '' : 'no earlier report yet';
-  const period = `${rptDay(m.window.start)} – ${rptDay(m.window.end)}`;
+  // v9.16: the report week is the last full ad week (Wednesday to Tuesday, Eastern)
+  const adWeek = m.window.kind==='ad_week' && m.window.first_day;
+  const period = adWeek ? `${rptDay(m.window.first_day)} – ${rptDay(m.window.last_day)}` : `${rptDay(m.window.start)} – ${rptDay(m.window.end)}`;
+  const delNote = g.deleted_7d ? `${rptN(h.new)} new, ${rptN(g.deleted_7d)} deleted` : '';
+  const recNote = [rptP(h.recipients_rate_7d), rptDelta(h.recipients_engaged_7d, prev.recipients_engaged_7d)].filter(x=>x&&x!=='–').join(' · ');
 
   const tiles = [
-    rptTile('Total users', LALL(rptN(h.total)), rptDelta(h.total, prev.total) || first),
+    rptTile('Total users', LALL(rptN(h.total)), delNote || rptDelta(h.total, prev.total) || first),
     rptTile('New sign-ups', L('new_7'), (h.new||g.new_prev) ? rptDelta(h.new, g.new_prev) : 'none last week either'),
     rptTile('Verified', L('verified', rptP(h.verified_rate)), rptDelta(h.verified_rate, prev.verified_rate, ' pts') || `${rptN(h.verified)} of ${rptN(h.total)}`),
-    rptTile('Engaged this week', L('engaged_7'), rptDelta(h.engaged_7d, prev.engaged_7d) || `${m.usage.d7.by_email} by email · ${m.usage.d7.by_site} on the site`),
+    rptTile('Alert recipients engaged', `${L('recipient_engaged_7')} / ${L('alert_recipient')}`, recNote || 'opened an alert or used the site'),
     rptTile('Emails sent', LOG('app','email',rptN(h.emails_sent)), h.emails_failed ? `${h.emails_failed} failed` : (rptDelta(h.emails_sent, prev.emails_sent) || 'none failed')),
     rptTile('Opened', eng.has_opens ? rptP(h.open_rate) : '–', eng.has_opens ? (rptDelta(h.open_rate, prev.open_rate, ' pts') || 'of delivered') : (eng.has_data ? 'open tracking is off' : 'no tracking data yet')),
-    rptTile('Users with a match', rptN(h.users_matched), val.last ? `${rptP(val.last.match_rate)} of users with a list` : 'after the next weekly run'),
-    rptTile('Open feedback', TAB('feedback', rptN(h.feedback_open)), `${hl.feedback_new} new this week`),
+    rptTile('Users with a match', rptN(h.users_matched), val.last ? `${rptP(val.last.match_rate)} of ${rptN(val.last.users_with_list)} with list items` : 'no alerts this ad week'),
+    rptTile('Open feedback', TAB('feedback', rptN(h.feedback_open)), `${hl.feedback_new} new in the report week`),
   ].join('');
 
   const attn = m.attention.length
@@ -2870,7 +2881,7 @@ function rptRender(m){
     ['Signed in during the last 30 days', `${L('signed_in_30')} · ${rptP(act.active_30d_rate)}`],
     ['Not seen for 60+ days', L('dormant_60'), 'no site use or alert opened; accounts older than 60 days'],
     ['Never signed in (on record)', L('never_signed_in')],
-    ['Sign-ins this week', LOG('auth','success',rptN(act.sign_ins)), 'events in the sign-in log'],
+    ['Sign-ins in the report week', LOG('auth','success',rptN(act.sign_ins)), 'events in the sign-in log'],
     ['Failed sign-ins / lockouts', `${LOG('auth','fail',String(act.failed_sign_ins))} / ${LOG('auth','fail',String(act.lockouts))}`],
     ['PIN resets requested / completed', `${LOG('auth','pin',String(act.pin_resets_requested))} / ${LOG('auth','pin',String(act.pin_resets_done))}`],
   ]);
@@ -2892,9 +2903,9 @@ function rptRender(m){
     : (!eng.has_data ? '<div class="rpt-note">Tracking is working, but no email to a user has been tracked yet this week. Delivered and opened fill in for emails sent from now on; a “–” means no tracking data for that row.</div>'
     : (!eng.opens_seen ? '<div class="rpt-note">Delivery is being tracked, but no opens have been recorded. If you have opened one of these emails, open tracking is probably off for the sending domain in Resend (Domains → your domain).</div>' : '<div class="rpt-note">Rates count each message once: delivered ÷ sent, opened and clicked ÷ delivered. Opens are approximate (mail apps that preload images count as opened).</div>'));
   const emailKv = rptRows([
-    ['Alerts turned off this week', L('unsub_7'), 'unsubscribe link, Notifications, admin or spam complaint'],
+    ['Alerts turned off in the report week', L('unsub_7'), 'unsubscribe link, Notifications, admin or spam complaint'],
     ['Alerts off in total', `${L('alerts_off')} · ${rptP(em.unsubscribed_rate)}`],
-    ['Marked as spam this week', L('spam_7')],
+    ['Marked as spam in the report week', L('spam_7')],
     ['Accounts with a bounced address', L('bounced')],
   ]);
   const problems = eng.problems.length ? `<div class="rpt-h3">Bounces and spam complaints this week</div><div style="overflow-x:auto"><table class="rpt-tbl left"><thead><tr><th>Address</th><th>Email</th><th>What happened</th><th>When</th></tr></thead><tbody>${eng.problems.map(p=>`<tr><td>${escH(p.to)}</td><td>${escH(p.kind)}</td><td>${escH(p.what)}</td><td>${rptDay(p.when)}</td></tr>`).join('')}</tbody></table></div>` : '';
@@ -2903,29 +2914,32 @@ function rptRender(m){
   if(val.last){
     const r=val.last, p=val.previous;
     deals = `<div class="rpt-two"><div>${rptRows([
-      [`Users with a list checked (${rptDay(r.date)})`, rptN(r.users_with_list), `${r.stores} store${r.stores===1?'':'s'}`],
+      [`Users with list items checked`, rptN(r.users_with_list), `ad week of ${rptDay(r.date)} · ${r.stores} store${r.stores===1?'':'s'}`],
       ['Users with at least one match', `${rptN(r.users_matched)} · ${rptP(r.match_rate)}`, p ? escH(rptDelta(r.users_matched, p.users_matched)) : ''],
-      ['Users with a list but no match', rptN(r.zero_match)],
+      ['Users with list items but no match', rptN(r.zero_match)],
       ['Matches found', rptN(r.matches_total), r.avg_matches!==null ? `${r.avg_matches} per matched user` : ''],
       ['Alert emails sent', rptN(r.emails_sent), r.send_failed ? `${r.send_failed} failed` : ''],
       ['Matched but not emailed', `${r.skipped_unverified} / ${r.skipped_opted_out}`, 'unverified / opted out'],
-    ])}</div><div><div class="rpt-h3" style="margin-top:0">Most matched items this week</div>${val.top_items.length ? rptBars(val.top_items,'item','count',null,'item') : '<div class="rpt-empty">No matches recorded.</div>'}</div></div>`;
+    ])}</div><div><div class="rpt-h3" style="margin-top:0">Most matched items this week</div>${rptBarsOnes(val.top_items, val.top_items_singles, 'item', 'matched for one user each', 'No matches recorded.')}</div></div>`;
   } else {
-    deals = '<div class="rpt-empty">No weekly run recorded yet. This fills in after the next Wednesday deal email.</div>';
+    deals = '<div class="rpt-empty">No alerts were recorded for this ad week.</div>';
   }
 
-  const last = hl.last_scrape;
+  // v9.16: deals are fetched every day; fetch#<day> rows hold each day's totals from the store workers
+  const lf = hl.last_fetch;
   const health = rptRows([
-    ['Deal-fetch runs this week', LOG('scrape','',rptN(hl.scrape_runs)), hl.scrape_runs_with_errors ? `${hl.scrape_runs_with_errors} with errors` : 'no errors'],
-    ['Last deal fetch', last ? `${rptDay(last.started_at)}` : '–', last ? `${last.stores} stores, ${rptN(last.deals)} deals, ${last.emails_sent} emails${last.errors?`, ${last.errors} errors`:''}` : ''],
-    ['Errors logged this week', LOG('app','all',rptN(hl.errors)), `${hl.errors_prev} last week` + (hl.errors_by_source.length ? ' · ' + hl.errors_by_source.map(e=>`${escH(e.source)} ${e.count}`).join(', ') : '')],
+    ['Days with a deal fetch', LOG('scrape','',`${rptN(hl.fetch_days)} of ${rptN(m.window.days)}`), hl.fetch_days_failed ? `${hl.fetch_days_failed} with a failed store` : 'no failed stores'],
+    ['Last deal fetch', lf ? rptDay(lf.day) : '–', lf ? `${lf.stores} stores, ${rptN(lf.deals)} deals, ${lf.emails_sent} emails${lf.failed?`, ${lf.failed} failed`:''}` : 'recorded from v9.16'],
+    ['Errors logged in the report week', LOG('app','all',rptN(hl.errors)), `${hl.errors_prev} the week before` + (hl.errors_by_source.length ? ' · ' + hl.errors_by_source.map(e=>`${escH(e.source)} ${e.count}`).join(', ') : '')],
     ['Feedback received / still open', `${TAB('feedback',String(hl.feedback_new))} / ${TAB('feedback',String(hl.feedback_open))}`],
-    ['Accounts deleted (all time)', rptN(g.deleted_total)],
+    ['Accounts deleted in the report week', rptN(g.deleted_7d), `${rptN(g.deleted_prev)} the week before`],
+    ['Accounts deleted since launch', rptN(g.deleted_total), 'includes test accounts deleted before v9.16'],
+    ['Left out of reports', L('excluded'), 'admin and test accounts'],
   ]);
   const lists = rptRows([
-    ['Users with a list', `${L('with_list')} of ${LALL(rptN(h.total))}`],
-    ['Average list size', rptN(ls.avg_items_nonempty), `${ls.avg_items} counting empty lists`],
-    ['Empty lists', L('empty_list')],
+    ['Users with a list item', `${L('with_list')} of ${LALL(rptN(h.total))}`, 'at least one item on the list'],
+    ['Average list size', rptN(ls.avg_items_nonempty), `${ls.avg_items} counting users with no items`],
+    ['No list items', L('empty_list')],
     ['Users with no store', L('no_store')],
     ['Stores in use', rptN(ls.stores), `${ls.single_user_stores} with one user`],
   ]);
@@ -2934,33 +2948,36 @@ function rptRender(m){
   const seg=(d)=>{ const t=Math.max(1,d.both+d.email_only+d.site_only+d.none);
     const part=(n,c,l)=>n?`<div class="use-seg ${c}" style="width:${n/t*100}%" title="${escH(l)}: ${n}"></div>`:'';
     return `<div class="use-bar" role="img" aria-label="Last ${d.days} days: ${d.both} email and site, ${d.email_only} email only, ${d.site_only} site only, ${d.none} not seen">${part(d.both,'b','Email and site')}${part(d.email_only,'e','Email only')}${part(d.site_only,'s','Site only')}${part(d.none,'n','Not seen')}</div>`; };
-  const usageTbl = `<div style="overflow-x:auto"><table class="rpt-tbl"><thead><tr><th></th><th>Last 7 days</th><th>Last 30 days</th></tr></thead><tbody>
-      <tr><td colspan="3" style="padding-top:2px">${seg(u7)}<div class="use-legend"><span style="font-weight:700;color:var(--ink-soft)">Last 7 days:</span><span><i class="b"></i>Email and site</span><span><i class="e"></i>Email only</span><span><i class="s"></i>Site only</span><span><i class="n"></i>Not seen</span></div></td></tr>
+  const wkHead = adWeek ? 'Report week' : 'Last 7 days';
+  const usageTbl = `<div class="rpt-scroll"><table class="rpt-tbl rpt-use"><thead><tr><th></th><th>${wkHead}</th><th>Last 30 days</th></tr></thead><tbody>
+      <tr><td colspan="3" style="padding-top:2px">${seg(u7)}<div class="use-legend"><span style="font-weight:700;color:var(--ink-soft)">${wkHead}:</span><span><i class="b"></i>Email and site</span><span><i class="e"></i>Email only</span><span><i class="s"></i>Site only</span><span><i class="n"></i>Not seen</span></div></td></tr>
       <tr><td>Email and site</td><td>${L('use_both_7')}</td><td>${L('use_both_30')}</td></tr>
       <tr><td>Email only <span class="rpt-sub">opened or clicked a weekly deal alert</span></td><td>${L('use_email_7')}</td><td>${L('use_email_30')}</td></tr>
       <tr><td>Site only <span class="rpt-sub">signed in, or visited while signed in</span></td><td>${L('use_site_7')}</td><td>${L('use_site_30')}</td></tr>
       <tr class="tot"><td>Engaged</td><td>${L('engaged_7')} · ${rptP(u7.engaged_rate)}</td><td>${L('engaged_30')} · ${rptP(u30.engaged_rate)}</td></tr>
       <tr><td>Not seen</td><td>${L('use_none_7')}</td><td>${L('use_none_30')}</td></tr>
-      <tr><td>Alert recipients who engaged <span class="rpt-sub">verified, alerts on, store and list set</span></td><td>${L('recipient_engaged_7')} of ${L('alert_recipient')}</td><td>${L('recipient_engaged_30')} of ${L('alert_recipient')}</td></tr>
+      <tr><td>Alert recipients who engaged <span class="rpt-sub">verified, alerts on, store and list items set</span></td><td>${L('recipient_engaged_7')} of ${L('alert_recipient')}</td><td>${L('recipient_engaged_30')} of ${L('alert_recipient')}</td></tr>
       <tr><td>Alert recipients not seen <span class="rpt-sub">getting alerts, but no open and no site use in 30 days</span></td><td>–</td><td>${L('recipient_unengaged_30')}</td></tr>
     </tbody></table></div>`;
   const daySeries = k => U.daily.map(d=>({week:d.day, v:d[k]}));
   const usageDaily = U.tracking_since
     ? `<div class="rpt-charts two">${rptChart('People using the site, per day', daySeries('site_users'), 'bar', v=>rptN(v), 'Day')}${rptChart('People opening a deal alert, per day', daySeries('alert_openers'), 'bar', v=>rptN(v), 'Day')}</div>`
     : '';
-  const usageNote = `<div class="rpt-note">Either route counts. Site use is recorded on any signed-in visit from v9.13 (before that, only sign-ins). Email use is an opened or clicked weekly deal alert; opens are approximate, because some mail apps load images automatically and others block them.${U.tracking_since?` Daily counts start ${rptDay(U.tracking_since)}.`:''}</div>`;
+  // v9.16: alert opens were only tracked from a recent date, so older weeks lean toward the site
+  const opensRecent = U.opens_since && (Date.now() - new Date(U.opens_since).getTime()) < 30*86400000;
+  const usageNote = `<div class="rpt-note">${adWeek?`The report week is the last full ad week (Wednesday to Tuesday), so each one holds one set of deal alerts. `:''}Either route counts. Site use is recorded on any signed-in visit from v9.13 (before that, only sign-ins). Email use is an opened or clicked weekly deal alert; opens are approximate, because some mail apps load images automatically and others block them.${opensRecent?` <strong>Alert opens are recorded from ${rptDay(U.opens_since)}</strong>, so before then email use doesn’t show and the 30-day column leans toward the site.`:''}${U.tracking_since?` Daily counts start ${rptDay(U.tracking_since)}.`:''} Admin and test accounts are left out.</div>`;
   const sec = (title, body) => `<div class="rpt-sec"><div class="rpt-sec-title">${title}</div>${body}</div>`;
-  return `<div class="rpt-period">Last 7 days: <strong>${period}</strong>${m.env==='staging'?' · staging':''} <span>Compared with the weekly report saved ${m.previous?rptDay(m.previous.week):'(none yet)'}.</span></div>
+  return `<div class="rpt-period">${adWeek?'Ad week':'Last 7 days'}: <strong>${period}</strong>${m.env==='staging'?' · staging':''} <span>Compared with the weekly report saved ${m.previous?rptDay(m.previous.week):'(none yet)'}.</span></div>
     <div class="rpt-hint">Click an <span class="rpt-link">underlined number</span> to see those users.</div>
     <div class="rpt-tiles">${tiles}</div>${attn}
     ${sec('How people use Cartwise', usageTbl + usageDaily + usageNote)}
-    ${sec('Twelve-week trend', trend)}
+    ${sec('Twelve-week trend <span class="rpt-sec-sub">thru last week</span>', trend)}
     <div class="rpt-two">${sec('Setup funnel', funnel + '<div class="rpt-note">Each step counts users who also completed every step above it.</div>')}${sec('Verification', verification)}</div>
     <div class="rpt-two">${sec('Activity', activity)}${sec('Site health', health)}</div>
     ${sec('Email', emailTbl + engNote + '<div style="max-width:520px;margin-top:14px">' + emailKv + '</div>' + problems)}
     ${sec('This week’s deals', deals)}
     <div class="rpt-two">${sec('Lists and stores', lists)}${sec('Sign-ups by month', months + '<div class="rpt-note">Accounts still on file, by the month they signed up.</div>')}</div>
-    <div class="rpt-two">${sec('Users by location', ls.by_geography.length ? rptBars(ls.by_geography,'location','count',null,'loc') : '<div class="rpt-empty">No store data</div>')}${sec('Most popular list items', ls.popular_items.length ? rptBars(ls.popular_items,'item','count',null,'item') : '<div class="rpt-empty">No list data yet</div>')}</div>`;
+    <div class="rpt-two">${sec('Users by location', rptBarsOnes(ls.by_geography, ls.geography_singles, 'loc', 'with one user each', 'No store data'))}${sec('Most popular list items', rptBarsOnes(ls.popular_items, ls.popular_singles, 'item', 'on one list each', 'No list data yet'))}</div>`;
 }
 async function adminLoadStats(){
   const el=document.getElementById('admin-stats-body');
@@ -3246,6 +3263,12 @@ function adminSortedUsers(list){
     return (x<y?-1:x>y?1:0)*dir || (a.email||'').localeCompare(b.email||'');
   });
 }
+// v9.16: the join date in Eastern time (created_at is UTC, so slicing it showed the next day for evening sign-ups)
+function adminJoinedHtml(ts){
+  if(!ts) return '—';
+  const d=new Date(ts); if(isNaN(d)) return '—';
+  return `<span title="${escH(d.toLocaleString('en-US',{timeZone:'America/New_York'}))} ET">${escH(d.toLocaleDateString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',year:'numeric'}))}</span>`;
+}
 function adminLastLoginHtml(ts){
   if(!ts) return '<span style="color:var(--ink-soft)" title="No sign-in recorded (the auth log keeps 90 days)">—</span>';
   const d=new Date(ts); if(isNaN(d)) return '—';
@@ -3290,7 +3313,7 @@ function adminRenderUsers(){
   const segc=_segCatalog[_adminSeg], col=adminSegColumn();
   const th=document.getElementById('admin-seg-th');
   if(th){ th.style.display=col?'':'none'; document.getElementById('admin-seg-th-lbl').textContent=col?col.header:''; }
-  const ncols=col?9:8;
+  const ncols=col?8:7;
   document.querySelectorAll('#admin-users-head th.sortable').forEach(th=>{
     const on=th.dataset.sort===_adminUserSort.key;
     th.classList.toggle('sorted',on); th.classList.toggle('asc',on&&_adminUserSort.dir>0); th.classList.toggle('desc',on&&_adminUserSort.dir<0);
@@ -3316,20 +3339,25 @@ function adminRenderUsers(){
       const vBadge = verified
         ? '<span style="color:var(--green);font-size:11px" title="Email verified">✓ verified</span>'
         : '<span style="color:var(--red);font-size:11px" title="Email not verified">✗ unverified</span>';
+      // v9.16: Notify To folded into this cell (shown only when it differs), and the join date is
+      // only in the Joined column, in Eastern time (it was also here, as a UTC date)
+      const notify = (u.notify_email && u.notify_email.toLowerCase()!==u.email.toLowerCase())
+        ? `<div style="font-size:11px;color:var(--ink-soft)" title="Alerts go to this address">→ ${escH(u.notify_email)}</div>` : '';
+      const outTag = u.report_exclude ? `<span class="use-chip x" title="${u.report_exclude_auto?'A +smoke / +test address: always left out of Reports':'Switched off here: not counted on Reports'}">not in reports</span>` : '';
       return `
       <tr>
-        <td><button type="button" class="user-link" data-action="admin-timeline" data-email="${escH(u.email)}" title="Show this person's history">${escH(u.email)}</button><br><span style="font-size:11px;color:var(--ink-soft)">${escH(u.created_at?.slice(0,10)||'')}</span></td>
-        <td><span style="font-size:12px">${escH(u.notify_email||u.email)}</span><br>${vBadge}</td>
+        <td><button type="button" class="user-link" data-action="admin-timeline" data-email="${escH(u.email)}" title="Show this person's history">${escH(u.email)}</button>${notify}<div class="use-chips">${vBadge}${outTag}</div></td>
         <td>${u.store_id?`<span style="font-family:var(--mono);font-size:12px">#${escH(u.store_id)}</span><br><span style="font-size:11px;color:var(--ink-soft)">${escH(u.store_name||'')}</span>`:'<span style="color:var(--ink-soft);font-size:12px">—</span>'}</td>
         <td><button class="abn a" data-email="${escH(u.email)}" data-items="${escH(JSON.stringify(u.items))}" data-action="admin-show-items">${u.item_count} item${u.item_count!==1?'s':''}</button></td>
         <td style="text-align:center">${adminVerifyHtml(u)}</td>
-        <td style="font-size:11px;color:var(--ink-soft)">${escH(u.created_at?.slice(0,10)||'—')}</td>
+        <td style="font-size:11px;color:var(--ink-soft);white-space:nowrap">${adminJoinedHtml(u.created_at)}</td>
         <td style="font-size:11px;white-space:nowrap">${adminUsageHtml(u)}</td>
         ${col?`<td style="font-size:12px;white-space:nowrap">${adminSegCell(u)}</td>`:''}
         <td><div style="display:flex;gap:5px;flex-wrap:wrap">
           <button class="abn g" data-email="${escH(u.email)}" data-action="admin-show-pin">Reset PIN</button>
           <button class="abn a" data-email="${escH(u.email)}" data-action="admin-show-email">Reset Email</button>
           ${!verified?`<button class="abn a" data-email="${escH(u.email)}" data-action="admin-resend-verify">Resend Verify</button>`:''}
+          ${u.report_exclude_auto?'':`<button class="abn g" data-email="${escH(u.email)}" data-exclude="${u.report_exclude?'0':'1'}" data-action="admin-report-exclude" title="${u.report_exclude?'Count this account on Reports again':'Exclude from Reports: leave this admin or test account out of every Reports number'}">${u.report_exclude?'Include':'Exclude'}</button>`}
           <button class="abn r" data-email="${escH(u.email)}" data-action="admin-del-user">Delete</button>
         </div></td>
       </tr>`}).join('')
@@ -3481,6 +3509,18 @@ async function adminDelUser(em){
     if(!res.ok) throw new Error(data.error||'Failed');
     _allAdminUsers=_allAdminUsers.filter(u=>u.email!==em);
     document.getElementById('admin-user-ct').textContent=`(${_allAdminUsers.length})`;
+    adminRenderUsers();
+  }catch(e){alert('Error: '+e.message);}
+}
+async function adminReportExclude(em, exclude){
+  // v9.16: leave an admin / test account out of every Reports number
+  if(exclude && !confirm(`Leave ${em} out of every number on Reports? The account keeps working and still gets alerts.`)) return;
+  try{
+    const res=await fetch(API+'/admin/users/'+encodeURIComponent(em)+'/report-exclude',{method:'POST',credentials:'include',headers:adminHdrs(),body:JSON.stringify({exclude})});
+    const data=await res.json();
+    if(!res.ok) throw new Error(data.error||'Failed');
+    const u=_allAdminUsers.find(x=>x.email===em);
+    if(u){ u.report_exclude=data.report_exclude; u.report_exclude_auto=data.report_exclude_auto; }
     adminRenderUsers();
   }catch(e){alert('Error: '+e.message);}
 }
@@ -4160,6 +4200,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (action === 'admin-show-email')  return adminShowEmail(el.dataset.email);
     if (action === 'admin-del-user')    return adminDelUser(el.dataset.email);
     if (action === 'admin-resend-verify') return adminResendVerify(el.dataset.email);
+    if (action === 'admin-report-exclude') return adminReportExclude(el.dataset.email, el.dataset.exclude === '1');   // v9.16
     if (action === 'admin-do-reset-pin') return adminDoResetPin();
     if (action === 'admin-do-reset-email') return adminDoResetEmail();
     if (action === 'admin-clear-items') return adminClearItems();

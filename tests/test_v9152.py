@@ -16,7 +16,9 @@ JS = _read("frontend", "app.js")
 
 
 def test_app_version():
-    assert "const APP_VERSION = '9.15.2';" in JS
+    # v9.16: a later release bumps it; it must never go back below 9.15.2
+    v = re.search(r"const APP_VERSION = '([\d.]+)';", JS).group(1)
+    assert tuple(int(x) for x in v.split(".")) >= (9, 15, 2)
 
 
 # ── deploy.sh: secrets ────────────────────────────────────────────────────────

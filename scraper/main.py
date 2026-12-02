@@ -29,7 +29,7 @@ from shared import mailmeta
 from shared import adweek
 from shared.deal_parser import effective_bogo_mode
 from shared.matcher import match_deals_for_user
-from shared.usage import eastern
+from shared.usage import eastern, day_key, excluded   # v9.16: day_key, excluded
 
 # ── Config ────────────────────────────────────────────────────────────────────
 
@@ -92,11 +92,11 @@ def _log_email(to: str, subject: str, ok: bool, user: str = "", message: str = "
 
 
 def get_all_users() -> list[dict]:
-    items, resp = [], users_table.scan(ProjectionExpression="email, prefs, email_verified")
+    items, resp = [], users_table.scan(ProjectionExpression="email, prefs, email_verified, report_exclude")
     items.extend(resp.get("Items", []))
     while "LastEvaluatedKey" in resp:
         resp = users_table.scan(
-            ProjectionExpression="email, prefs, email_verified",
+            ProjectionExpression="email, prefs, email_verified, report_exclude",
             ExclusiveStartKey=resp["LastEvaluatedKey"],
         )
         items.extend(resp.get("Items", []))
@@ -348,12 +348,12 @@ def purge_inactive_users() -> None:
 
     # Full scan; users table is small
     items, resp = [], users_table.scan(
-        ProjectionExpression="email, created_at, prefs",
+        ProjectionExpression="email, created_at, prefs, report_exclude",
     )
     items.extend(resp.get("Items", []))
     while "LastEvaluatedKey" in resp:
         resp = users_table.scan(
-            ProjectionExpression="email, created_at, prefs",
+            ProjectionExpression="email, created_at, prefs, report_exclude",
             ExclusiveStartKey=resp["LastEvaluatedKey"],
         )
         items.extend(resp.get("Items", []))
@@ -388,14 +388,16 @@ def purge_inactive_users() -> None:
         try:
             users_table.delete_item(Key={"email": email})
             deleted.append(email)
-            try:                                    # v9.5: count in Admin "Users Deleted"
-                users_table.update_item(
-                    Key={"email": "__meta__"},
-                    UpdateExpression="ADD deleted_count :one SET last_deleted_at = :ts",
-                    ExpressionAttributeValues={":one": 1, ":ts": datetime.now(timezone.utc).isoformat()},
-                )
-            except Exception as e:
-                print(f"  WARNING: deleted_count update failed: {e}")
+            if not excluded(u):                     # v9.16: admin / test accounts aren't counted
+                try:                                # v9.5: count in Admin "Users Deleted"
+                    users_table.update_item(
+                        Key={"email": "__meta__"},
+                        UpdateExpression="ADD deleted_count :one SET last_deleted_at = :ts",
+                        ExpressionAttributeValues={":one": 1, ":ts": datetime.now(timezone.utc).isoformat()},
+                    )
+                    _add_day_count("del", {"count": 1})     # v9.16: deletions per day, for the report week
+                except Exception as e:
+                    print(f"  WARNING: deleted_count update failed: {e}")
             print(f"  Deleted: {email} ({', '.join(reason)}, created {created_at[:10]})")
 
             now = datetime.now(timezone.utc).isoformat()
@@ -685,8 +687,11 @@ def _store_worker(event):
     job_id      = event.get("job_id", "")
 
     print(f"▶ Worker: {store_name or f'Store #{store_id}'} — {len(store_users)} user(s)")
+    daily = bool(send_emails and job_id)          # v9.16: the scheduled daily run (not manual / resends)
 
     deals, problem = fetch_deals_safely(store_id)
+    if problem and daily:
+        _add_day_count("fetch", {"stores_failed": 1, "users": len(store_users)})
     if problem:
         # Keep the last good cache: no cache/history/corpus writes and no emails
         # built from partial data. Admin can re-run or resend once Publix recovers.
@@ -696,6 +701,8 @@ def _store_worker(event):
                             deal_count=len(deals), users=len(store_users))
         return
     print(f"  {len(deals)} deals fetched")
+    if daily:
+        _add_day_count("fetch", {"stores": 1, "deals": len(deals), "users": len(store_users)})
 
     try:
         cache_deals(store_id, deals)
@@ -735,40 +742,63 @@ def _store_worker(event):
         items          = prefs.get("items") or []
         matching       = prefs.get("matching") or {}
 
-        if not items:
+        # v9.16: a list means at least one real item (blank strings don't count), as on Reports
+        if not any(isinstance(i, str) and i.strip() for i in items):
             continue
-
-        run["users_with_list"] += 1
+        counted = not excluded(user)              # v9.16: admin / test accounts get email, not counted
+        if counted:
+            run["users_with_list"] += 1
         matches = match_deals_for_user(deals, items, matching)
         if not matches:
             continue
-        run["users_matched"] += 1
-        run["matches_total"] += len(matches)
-        for name in {str(m.get("my_item") or "").strip().lower() for m in matches}:
-            if name:
-                matched_items[name] = matched_items.get(name, 0) + 1
+        if counted:
+            run["users_matched"] += 1
+            run["matches_total"] += len(matches)
+            for name in {str(m.get("my_item") or "").strip().lower() for m in matches}:
+                if name:
+                    matched_items[name] = matched_items.get(name, 0) + 1
 
         if not send_emails:
             print(f"    {len(matches)} match(es) for {account_email} — skipping (manual run)")
         elif not email_verified:
-            run["skipped_unverified"] += 1
+            run["skipped_unverified"] += int(counted)
             print(f"    {len(matches)} match(es) for {account_email} — skipping (not verified)")
         elif not email_enabled:
-            run["skipped_opted_out"] += 1
+            run["skipped_opted_out"] += int(counted)
             print(f"    {len(matches)} match(es) for {account_email} — skipping (opted out)")
         else:
             try:
                 send_alert(notify_email, matches, store_id, store_name, account_email=account_email,
                            bogo_mode=effective_bogo_mode(prefs), ad=ad)   # v9.8: store's BOGO rule
                 emails_sent += 1
+                run["emails_sent"] += int(counted)
             except Exception as e:
-                run["send_failed"] += 1
+                run["send_failed"] += int(counted)
                 print(f"    ERROR sending email to {notify_email}: {e}")
 
-    run["emails_sent"] = emails_sent
     if send_emails and job_id:            # the weekly run only, not a manual scrape or one-user resend
         _record_run_summary(job_id, run, matched_items)
+        if emails_sent:
+            _add_day_count("fetch", {"emails_sent": emails_sent})
     print(f"  Worker done: {emails_sent} email(s) sent")
+
+
+def _add_day_count(prefix: str, adds: dict, now: datetime | None = None):
+    """v9.16: add to <prefix>#<Eastern day> in the metrics table (atomic ADD; workers run in
+    parallel). fetch#: stores, stores_failed, deals, users, emails_sent for the daily run.
+    del#: count of accounts deleted. Never raises: reporting must not break the run."""
+    now = now or datetime.now(timezone.utc)
+    try:
+        names = {f"#f{i}": k for i, k in enumerate(adds)}
+        vals = {f":v{i}": int(v) for i, v in enumerate(adds.values())}
+        vals[":exp"] = int((now + timedelta(days=400)).timestamp())
+        metrics_tbl.update_item(
+            Key={"pk": f"{prefix}#{day_key(now)}"},
+            UpdateExpression="SET expires_at = if_not_exists(expires_at, :exp) ADD "
+                             + ", ".join(f"#f{i} :v{i}" for i in range(len(adds))),
+            ExpressionAttributeNames=names, ExpressionAttributeValues=vals)
+    except Exception as e:
+        print(f"  WARNING: {prefix} day count not saved: {e}")
 
 
 RUN_TOP_ITEMS = 40
@@ -909,6 +939,7 @@ def _orchestrator(send_emails: bool = False):
                 "email":          u["email"],
                 "email_verified": u.get("email_verified", True),
                 "prefs":          u.get("prefs") or {},
+                "report_exclude": u.get("report_exclude") is True,     # v9.16
             })
 
         payload = {

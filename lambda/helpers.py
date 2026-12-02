@@ -360,16 +360,31 @@ def revoke_sessions(email: str) -> int:
     return n
 
 
-def count_deleted_user():
-    """Bump the "Users Deleted" admin stat (v9.5: self-deletes and cleanup count too)."""
+def count_deleted_user(user=None):
+    """Bump the "Users Deleted" admin stat (v9.5: self-deletes and cleanup count too).
+    v9.16: `user` is the account row as it was just before deleting. Accounts left out of reports
+    (admin / test) aren't counted, and each deletion is also added to del#<Eastern day> in the
+    metrics table, so the report can say how many were deleted in its week."""
+    from shared import usage
+    if user and usage.excluded(user):
+        return
+    now = datetime.now(timezone.utc)
     try:
         users_table.update_item(
             Key={"email": "__meta__"},
             UpdateExpression="ADD deleted_count :one SET last_deleted_at = :ts",
-            ExpressionAttributeValues={":one": 1, ":ts": datetime.now(timezone.utc).isoformat()},
+            ExpressionAttributeValues={":one": 1, ":ts": now.isoformat()},
         )
     except Exception as e:
         print(f"[CW] count_deleted_user: {e}")
+    try:
+        dynamodb.Table(os.environ.get("METRICS_TABLE", "cartwise-metrics")).update_item(
+            Key={"pk": f"del#{usage.day_key(now)}"},
+            UpdateExpression="ADD #c :one SET expires_at = if_not_exists(expires_at, :exp)",
+            ExpressionAttributeNames={"#c": "count"},
+            ExpressionAttributeValues={":one": 1, ":exp": int((now + timedelta(days=400)).timestamp())})
+    except Exception as e:
+        print(f"[CW] count_deleted_user (day): {e}")
 
 
 def admin_secret_fp() -> str:

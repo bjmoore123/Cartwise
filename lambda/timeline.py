@@ -22,7 +22,7 @@ from datetime import datetime, timezone, timedelta
 from helpers import (ok, err, _to_py, _scan_all, users_table, auth_logs_tbl, app_logs_tbl, dynamodb)
 from logging_utils import auth_history_entry, AUTH_HISTORY_MAX
 from shared import mailmeta
-from shared.usage import parse, day_key, MAX_DAYS
+from shared.usage import parse, day_key, MAX_DAYS, report_window
 import segments
 
 metrics_tbl = dynamodb.Table(os.environ.get("METRICS_TABLE", "cartwise-metrics"))
@@ -70,6 +70,40 @@ def gaps_for(u: dict, now, auth_horizon, applog_horizon) -> dict:
     if not segments.alerts_on(u) and not (u.get("alerts_off_at") or u.get("unsubscribed_at") or u.get("complained_at")):
         g["alerts_off"] = f"Alerts were turned off before {_fmt(now)}; when and how weren't recorded."
     return g
+
+
+ALERT_DAYS_FLAG = "alert_days_v916"
+
+
+def backfill_alert_days(metrics_table=None) -> dict:
+    """v9.16, once: alert_days (each Eastern day a weekly alert was opened or clicked) from the
+    em#<id> rows already stored, so the report week can count opens before v9.16. ADD to a string
+    set, so running it twice changes nothing; the __meta__ flag stops it scanning on every deploy."""
+    meta = users_table.get_item(Key={"email": "__meta__"}).get("Item") or {}
+    if meta.get(ALERT_DAYS_FLAG):
+        return {"alert_days": "done before"}
+    tbl = metrics_table or dynamodb.Table(os.environ.get("METRICS_TABLE", "cartwise-metrics"))
+    days = defaultdict(set)
+    for r in _to_py(_scan_all(tbl)):
+        if not str(r.get("pk", "")).startswith("em#") or r.get("kind") not in mailmeta.ENGAGEMENT_KINDS:
+            continue
+        who = str(r.get("account") or r.get("to") or "").lower()
+        for f in ("opened_at", "clicked_at"):
+            if who and who != "(admin)" and parse(r.get(f)):
+                days[who].add(day_key(parse(r.get(f))))
+    n = 0
+    for who, ds in days.items():
+        try:
+            users_table.update_item(Key={"email": who}, UpdateExpression="ADD alert_days :d",
+                                    ConditionExpression="attribute_exists(email)",
+                                    ExpressionAttributeValues={":d": ds})
+            n += 1
+        except Exception as ex:
+            if "ConditionalCheckFailed" not in str(ex):
+                print(f"[CW] backfill_alert_days {who}: {ex}")
+    users_table.update_item(Key={"email": "__meta__"}, UpdateExpression=f"SET {ALERT_DAYS_FLAG} = :t",
+                            ExpressionAttributeValues={":t": datetime.now(timezone.utc).isoformat()})
+    return {"alert_days": n}
 
 
 def migrate(now=None) -> dict:
@@ -279,7 +313,7 @@ def build(u: dict, email_rows: list, feedback: list, auth_rows: list, now) -> di
             "alert_open_days": int(u.get("alert_open_days") or 0), "verify_emails": u.get("verify_emails"),
             "usage_30": segments.route(u, now, 30), "notify_email": p.get("notify_email") or u["email"],
         },
-        "segments": segments.tags(u, now),
+        "segments": segments.tags(u, now, report_window(now)),           # v9.16: the report week
         "events": events,
         "history_since": u.get("history_since", ""),
         "gaps": [{"what": k, "note": v} for k, v in (u.get("history_gaps") or {}).items()],

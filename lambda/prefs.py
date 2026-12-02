@@ -94,10 +94,10 @@ def save_prefs(event, body):
 def delete_account(event):
     sess = get_session(event)
     if not sess: return err("Not authenticated.", 401)
-    users_table.delete_item(Key={"email": sess["email"]})
+    gone = users_table.delete_item(Key={"email": sess["email"]}, ReturnValues="ALL_OLD").get("Attributes")
     sessions_table.delete_item(Key={"token": sess.get("token", "")})
     revoke_sessions(sess["email"])              # v9.5: every other device too
-    count_deleted_user()
+    count_deleted_user(gone or {"email": sess["email"]})     # v9.16: not admin/test accounts
     return ok({"message": "Account deleted."})
 
 
