@@ -13,7 +13,7 @@ Desktop (1280 px):
   F2  deal cards and match cards render         F13 first card within 5 s; page weight limit
   F14 deal images load; web fonts load          F7  savings filter, search and sort change the cards
   F8  "My Matches first" toggle                 F3  deal modal draws its price chart
-  F11 modal closes with the close button, the backdrop and Esc (Esc is a WARN: not built yet)
+  F11 modal closes with the close button, the backdrop and Esc (Esc since v9.16.1)
   F6  every panel opens: My List, Notifications, My Store, Account, Feedback
   F9  My List autocomplete; add an item and remove it again
   F4  admin page loads and lists the smoke account    F10 every admin tab loads
@@ -316,16 +316,17 @@ def run(c, headed=False):
             page.locator("#deal-modal-overlay.vis").wait_for(state="detached")
             return "close button and backdrop"
         step(page, "F11 modal closes (close button, backdrop)", f11_close)
-        try:
+        def f11_esc():
             page.locator("#deals-grid .deal-card").first.click()
             page.locator("#deal-modal-overlay.vis").wait_for()
             page.keyboard.press("Escape")
-            page.locator("#deal-modal-overlay.vis").wait_for(state="detached", timeout=2000)
-            check("F11 modal closes with Esc", True)
-        except PWError:
-            warn("F11 modal doesn't close with Esc", "the page only handles Esc in the list autocomplete")
-            if page.locator("#deal-modal-overlay.vis").count():
-                page.locator("[data-action=close-deal-modal]").click()
+            try:
+                page.locator("#deal-modal-overlay.vis").wait_for(state="detached", timeout=2000)
+            except PWTimeout:
+                page.locator("[data-action=close-deal-modal]").click()     # leave the page usable
+                raise AssertionError("Esc didn't close the deal modal")
+            return "Esc"
+        step(page, "F11 modal closes with Esc", f11_esc)      # v9.16.1: was a WARN until Esc was built
 
         def f6_panels():
             done = []

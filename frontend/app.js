@@ -650,7 +650,7 @@ async function recheckVerified() {
 // ═══════════════════════════════════════════════════════════════════
 // FEEDBACK (v9.9)
 // ═══════════════════════════════════════════════════════════════════
-const APP_VERSION = '9.16';
+const APP_VERSION = '9.16.1';
 const FB_MAX = 2000;
 function openFeedback() {
   closeMobileNav && closeMobileNav();
@@ -4263,6 +4263,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // ── Keydown delegation ────────────────────────────────────────────
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && document.getElementById('admin-tl-ov')?.classList.contains('vis')) return adminCloseTimeline();
+    // v9.16.1: Esc closes the deal modal (before, only Esc inside the list autocomplete did)
+    if (e.key === 'Escape' && document.getElementById('deal-modal-overlay')?.classList.contains('vis')) return closeDealModal();
     const el = e.target.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;

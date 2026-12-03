@@ -346,7 +346,7 @@ class TestPages:
     html = open(os.path.join(_ROOT, "frontend", "index.html"), encoding="utf-8").read()
 
     def test_version(self):
-        assert "const APP_VERSION = '9.16';" in self.js
+        assert "const APP_VERSION = '9.16" in self.js   # v9.16.1: prefix, so point releases pass
 
     def test_reports_labels(self):
         for needle in ("Alert recipients engaged", "thru last week", "Accounts deleted in the report week",
