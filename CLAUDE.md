@@ -33,15 +33,17 @@ CartWise: a serverless AWS grocery-savings app. It pulls Publix weekly-ad and di
 - One file / one test: `python -m pytest -q tests/test_v915.py`,
   `python -m pytest -q tests/test_matcher.py -k bogo`
 - Staging deploy: `bash tools/deploy_staging.sh` (runs without asking). Never call deploy.sh directly.
-  It ends with the smoke test; `SKIP_SMOKE=1` skips it.
-- Staging smoke test (API only): `python tools/smoke_staging.py`. Signs in as
-  moore.ben+smoke@gmail.com (PIN in SSM `/cartwise-staging/smoke-pin`, store 681, alerts off);
-  `--setup` recreates that account. It never prints secrets; keep it that way.
-- Staging smoke test (browser): `python tools/smoke_browser.py` (`--headed` to watch). Headless
-  Chromium via Playwright for Python (`python -m pip install playwright && python -m playwright
-  install chromium`). Checks sign-in recovery, cards, matches, modal chart, admin, and fails on
-  any CSP violation or JS error. Failure screenshots go to smoke_screens/ (git-ignored).
-  Waits must use function form (`"() => ..."`): string expressions need eval, which CSP blocks.
+  deploy.sh ends with both smoke tests, for staging and production alike; `SKIP_SMOKE=1` skips them.
+- Smoke tests: `python tools/smoke_api.py --env staging|prod` (~62 API and edge checks) and
+  `python tools/smoke_browser.py --env staging|prod` (`--headed` to watch; ~25 desktop + phone checks).
+  Same account in both envs, moore.ben+smoke@gmail.com (alerts off; +smoke is left out of reports).
+  PIN in SSM `/cartwise-staging/smoke-pin` / `/cartwise/smoke-pin`; store 681 / 1004 (ENVS in
+  smoke_api.py). `--setup` creates or refreshes that env's account. They never print secrets; keep it
+  that way. Writes go only to the smoke account and are undone. Check IDs (A1–G4) follow the v9.16
+  smoke list. Running against prod reads the live admin secret: ask Ben first unless he asked.
+- Browser smoke: Playwright for Python (`python -m pip install playwright && python -m playwright
+  install chromium`). Failure screenshots go to smoke_screens/ (git-ignored). Waits must use
+  function form (`"() => ..."`): string expressions need eval, which CSP blocks.
 - Staging email check: `bash tools/test_emails.sh` (sends one of every email type)
 - Never run a production deploy, teardown.sh, or git push. Ben does those.
 

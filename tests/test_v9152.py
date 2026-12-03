@@ -83,12 +83,21 @@ def test_frame_options_header_kept_for_production():
 
 
 # ── smoke tests ───────────────────────────────────────────────────────────────
-def test_smoke_scripts_are_staging_only():
-    for f in ("smoke_staging.py", "smoke_browser.py"):
-        src = _read("tools", f)
-        assert "api.cartwise.shopping" not in src and "cartwise-api\"" not in src
+# v9.16: one pair of smoke scripts for both environments (smoke_staging.py -> smoke_api.py, --env),
+# run by deploy.sh itself after every deploy.
+def test_smoke_scripts_cover_both_envs():
+    api = _read("tools", "smoke_api.py")
+    for host in ("https://api-staging.cartwise.shopping", "https://api.cartwise.shopping"):
+        assert host in api
+    assert '"session_stg"' in api and '"admin_session"' in api
+    assert "from smoke_api import" in _read("tools", "smoke_browser.py")
+    assert not os.path.exists(os.path.join(_ROOT, "tools", "smoke_staging.py"))
 
 
-def test_deploy_staging_runs_smoke_tests():
-    w = _read("tools", "deploy_staging.sh")
-    assert "python tools/smoke_staging.py" in w and "python tools/smoke_browser.py" in w
+def test_deploy_runs_smoke_tests_for_both_envs():
+    tail = DEPLOY[DEPLOY.index("# ── Smoke tests (v9.16)"):]
+    assert 'python tools/smoke_api.py --env "${SMOKE_ENV}"' in tail
+    assert 'python tools/smoke_browser.py --env "${SMOKE_ENV}"' in tail
+    assert 'exit "${SMOKE_RC}"' in tail and 'SKIP_SMOKE' in tail
+    assert "smoke_" not in _read("tools", "deploy_staging.sh").split("bash deploy.sh", 1)[1].replace(
+        "runs the smoke tests itself", "")   # the wrapper no longer runs them a second time

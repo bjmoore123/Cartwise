@@ -1668,3 +1668,35 @@ echo "║  Tail logs:                                                       ║"
 echo "║    aws logs tail /aws/lambda/${LAMBDA_SCRAPER} --follow"
 echo "╚═══════════════════════════════════════════════════════════════════╝"
 echo ""
+
+# ── Smoke tests (v9.16): both environments, after every deploy ────────────────
+# tools/smoke_api.py (API and edge) then tools/smoke_browser.py (headless Chromium; skipped with a
+# note if Playwright isn't installed). A failed check makes deploy.sh exit 1; the deploy itself is
+# already live. SKIP_SMOKE=1 skips them (e.g. Publix is down). They need the env's smoke account:
+#   python tools/smoke_api.py --env <staging|prod> --setup
+SMOKE_ENV="prod"; [ "${ENV}" = "staging" ] && SMOKE_ENV="staging"
+SMOKE_RC=0
+if [ "${SKIP_SMOKE:-}" = "1" ]; then
+  echo "Smoke tests skipped (SKIP_SMOKE=1)."
+elif [ -z "${SITE_DOMAIN}" ]; then
+  echo "Smoke tests skipped: no custom domain (APP_DOMAIN unset)."
+else
+  cd "${SCRIPT_DIR}"
+  echo "▶  Smoke test (API, ${SMOKE_ENV})"
+  python tools/smoke_api.py --env "${SMOKE_ENV}" || SMOKE_RC=1
+  echo ""
+  echo "▶  Smoke test (browser, ${SMOKE_ENV})"
+  if python -c "import playwright" 2>/dev/null; then
+    python tools/smoke_browser.py --env "${SMOKE_ENV}" || SMOKE_RC=1
+  else
+    echo "Skipped: Playwright not installed (python -m pip install playwright &&"
+    echo "         python -m playwright install chromium)"
+  fi
+  echo ""
+  if [ "${SMOKE_RC}" -ne 0 ]; then
+    echo "✗ Smoke tests FAILED on ${SMOKE_ENV} (the deploy is live). See the FAIL lines above."
+  else
+    echo "✓ Smoke tests passed on ${SMOKE_ENV}."
+  fi
+fi
+exit "${SMOKE_RC}"

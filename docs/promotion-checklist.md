@@ -6,8 +6,9 @@
 
 **One deploy script for both:** `deploy.sh` reads `ENV`. Unset means production; `ENV=staging` targets the
 `cartwise-staging-*` resources, `staging.cartwise.shopping` and `api-staging.cartwise.shopping`.
-On staging, use `bash tools/deploy_staging.sh`: it refuses to run off the `staging` branch, reuses the live
-secrets and runs the smoke tests at the end.
+On staging, use `bash tools/deploy_staging.sh`: it refuses to run off the `staging` branch and reuses the live
+secrets. **Every deploy, staging or production, ends with the smoke tests** (v9.16): `deploy.sh` exits 1 if
+any check fails (the deploy itself is already live). `SKIP_SMOKE=1` skips them.
 
 ## What differs per environment (handled by `deploy.sh`, not by code)
 
@@ -29,13 +30,24 @@ The source files are therefore identical between environments. **Never commit a 
 ```bash
 cd /c/Projects/Cartwise/staging
 python -m pytest -q tests          # all green
-bash tools/deploy_staging.sh       # deploy + API smoke (24 checks) + browser smoke (9 checks)
+bash tools/deploy_staging.sh       # deploy + API smoke (~62 checks) + browser smoke (~25 checks)
 ```
 
-The smoke tests replace most of the old manual list: sign-in after a validation error, deals (core +
-TPR), matches, the deal modal chart, admin and logs, warm calls under 2 s, `/deals/history` under
-100 KB, per-environment cookie names, and no CSP violations or console errors. Then run the manual checks
-in the release's `docs/vX.Y-test-plan.md`.
+Run them on their own any time:
+
+```bash
+python tools/smoke_api.py --env staging        # or --env prod
+python tools/smoke_browser.py --env staging    # or --env prod; --headed to watch
+```
+
+They cover the site and edge (version, redirects, TLS, headers, static files), the API (CORS, errors,
+speed, sizes), data freshness (last scraper run, cache, current ad week), sign-in and security
+(cookies, 401s, enumeration, bad links and webhooks), features (prefs, matches, threshold, store
+search, autocomplete, history, admin, reports leaving out the smoke account), the desktop page
+(filters, panels, modal, list, admin tabs, sign-out, speed, images, fonts) and the phone layout, and
+fail on any CSP violation or console error. Each env has its own smoke account
+(`moore.ben+smoke@gmail.com`; `python tools/smoke_api.py --env <env> --setup` creates it). Then run
+the manual checks in the release's `docs/vX.Y-test-plan.md`.
 
 ## Promote
 
@@ -63,12 +75,12 @@ Check the production deploy log for `Secrets: reusing values from cartwise-api` 
 `Admin secret: unchanged`. If it stops with "could not read cartwise-api", nothing was changed: refresh
 the AWS login and run it again.
 
-Then smoke-test https://cartwise.shopping by hand (the automated smoke tests are staging-only):
-- [ ] Sign in, and sign in with a validation error first (button must recover)
-- [ ] Deals load (core + TPR), matches appear, deal modal opens with chart
-- [ ] Admin (`#admin`) loads and logs show
-- [ ] DevTools → Console: no errors
-- [ ] Production session still valid after using staging in another tab (cookie names don't collide)
+The deploy ends with the production smoke tests. Pass: `✓ Smoke tests passed on prod.` To re-run them
+later: `python tools/smoke_api.py --env prod && python tools/smoke_browser.py --env prod`.
+
+Then a quick look by hand on https://cartwise.shopping (what the scripts can't judge):
+- [ ] The pages look right: Deals, a deal modal, My List, Admin, and on your phone
+- [ ] DevTools → Console: no errors or warnings
 
 ## Hotfix straight to production (exception path)
 
