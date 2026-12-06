@@ -334,3 +334,12 @@ class TestOnlyCurrentlyUnsubscribedAreSkipped:
                                                        ExpressionAttributeValues={":t": True})
         scraper.send_list_import_emails(now=T0 + timedelta(days=1))
         assert _to(mail) == ["u@x.com"]
+
+
+def test_wording_is_about_purchase_history_not_online_shopping():
+    # in-store purchases show up too when you give your phone number at checkout
+    assert "Shop at Publix online?" not in HTML
+    assert "import your purchase history from your Publix.com account" in HTML
+    assert "phone number at" in " ".join(GUIDE.split())
+    _s, html, text = _mail()
+    assert "phone number at checkout" in html and "phone number at checkout" in text

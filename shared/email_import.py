@@ -76,11 +76,12 @@ def list_import_email(*, inbound_addr: str, account_email: str = "", site: str =
                  "Forward it from the address you sign in to Cartwise with (or your notification "
                  "address), or we won't know it's yours.")
     html = L.email(
-        title=subject, preheader="Six steps, about five minutes: bring your usual Publix items into Cartwise.",
+        title=subject, preheader="Your Publix.com purchase history can fill your Cartwise list in about five minutes.",
         heading="Bring your Publix list into Cartwise",
-        body=(L.p("Cartwise can only alert you to deals on items it knows you buy. Publix already "
-                  "knows: it keeps every item you've bought. Here's how to copy them into Cartwise "
-                  "in about five minutes.")
+        body=(L.p("Cartwise can only alert you to deals on items it knows you buy. Your Publix.com "
+                  "account already knows: it keeps your purchase history, including in-store purchases "
+                  "whenever you give your phone number at checkout. Here's how to copy those items "
+                  "into Cartwise in about five minutes.")
               + steps
               + L.callout(send_from + " Items already on your Cartwise list are skipped, so you can "
                           "do this again any time.")
@@ -90,9 +91,10 @@ def list_import_email(*, inbound_addr: str, account_email: str = "", site: str =
         unsub_url=unsub_url, reason=reason, site=site)
     plain = [f"{i}. {t}\n{_strip(d.format(inbound=inbound_addr))}" for i, (t, d, _f, _w) in enumerate(STEPS, 1)]
     text = L.text("Bring your Publix list into Cartwise",
-                  "Cartwise can only alert you to deals on items it knows you buy. Publix already knows: "
-                  "it keeps every item you've bought. Here's how to copy them into Cartwise in about "
-                  "five minutes.",
+                  "Cartwise can only alert you to deals on items it knows you buy. Your Publix.com account "
+                  "already knows: it keeps your purchase history, including in-store purchases whenever "
+                  "you give your phone number at checkout. Here's how to copy those items into Cartwise "
+                  "in about five minutes.",
                   *plain,
                   _strip(send_from) + " Items already on your Cartwise list are skipped.",
                   f"The guide with screenshots:\n{guide_url(site)}",
