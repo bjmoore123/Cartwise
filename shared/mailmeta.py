@@ -3,17 +3,21 @@ grouped by type (v9.12).
 
 Every send carries two Resend tags:
   kind = weekly | verify | reminder | pin_reset | pin_changed | test | admin_report | feedback
+         | list_import (v9.17)
   env  = prod | staging   (both environments send through one Resend account, and Resend
                            reports events to one webhook; env lets each side ignore the other's)
 """
 import os
 from datetime import datetime, timezone, timedelta
 
-KINDS = ("weekly", "verify", "reminder", "pin_reset", "pin_changed", "test", "admin_report", "feedback")
+KINDS = ("weekly", "verify", "reminder", "pin_reset", "pin_changed", "test", "admin_report", "feedback",
+         "list_import")   # v9.17
 KIND_LABELS = {
     "weekly": "Weekly deal alert", "verify": "Verify email", "reminder": "Verification reminder",
     "pin_reset": "PIN reset", "pin_changed": "PIN changed", "test": "Test email",
-    "admin_report": "Admin report", "feedback": "Feedback notice", "other": "Other",
+    "admin_report": "Admin report", "feedback": "Feedback notice",
+    "list_import": "List-import guide",   # v9.17
+    "other": "Other",
 }
 
 
@@ -37,6 +41,7 @@ def kind_from_subject(subject: str) -> str:
     if "test" in s:                                 return "test"
     if "weekly report" in s:                        return "admin_report"
     if "feedback" in s:                             return "feedback"
+    if "publix purchases" in s:                     return "list_import"   # v9.17
     if "on sale" in s or "on your list" in s:       return "weekly"
     return "other"
 

@@ -1,7 +1,7 @@
 """v9.16: report accuracy. The report week is the last full ad week, admin and test accounts are
 left out, deal fetches and deletions are counted per day, counts of 1 are hidden, "has a list"
 means at least one item, and the Users table loses its duplicate and UTC-dated columns."""
-import importlib.util, json, os, sys, types
+import importlib.util, json, os, re, sys, types
 from datetime import datetime, timezone, timedelta
 
 import pytest
@@ -346,7 +346,9 @@ class TestPages:
     html = open(os.path.join(_ROOT, "frontend", "index.html"), encoding="utf-8").read()
 
     def test_version(self):
-        assert "const APP_VERSION = '9.16" in self.js   # v9.16.1: prefix, so point releases pass
+        # v9.17: never below 9.16 (was a '9.16' prefix check)
+        v = re.search(r"const APP_VERSION = '([\d.]+)';", self.js).group(1)
+        assert tuple(int(x) for x in v.split(".")) >= (9, 16)
 
     def test_reports_labels(self):
         for needle in ("Alert recipients engaged", "thru last week", "Accounts deleted in the report week",

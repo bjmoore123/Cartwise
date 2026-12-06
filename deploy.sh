@@ -838,9 +838,12 @@ MSYS_NO_PATHCONV=1 aws s3 cp app_deploy_tmp.js \
   --content-type "application/javascript" --cache-control "no-cache, no-store, must-revalidate" --no-progress
 # v9.4: icons and web manifest (linked from index.html; were never uploaded before)
 # v9.11: email-logo.png is the header image in every email (emails can't use SVG)
-for asset in favicon.ico apple-touch-icon.png icon-192.png icon-512.png cartwise_logo.svg email-logo.png manifest.json; do
+# v9.17: import-guide.html and its screenshots (guide/) — the Publix list-import how-to
+for asset in favicon.ico apple-touch-icon.png icon-192.png icon-512.png cartwise_logo.svg email-logo.png manifest.json              import-guide.html guide/publix-step1.png guide/publix-step2.png guide/publix-step3.png              guide/publix-step4.png guide/publix-step5.png; do
   [ -f "${SCRIPT_DIR}/frontend/${asset}" ] || continue
+  cache="public, max-age=86400"
   case "${asset}" in
+    *.html) ctype="text/html"; cache="no-cache" ;;
     *.ico)  ctype="image/x-icon" ;;
     *.png)  ctype="image/png" ;;
     *.svg)  ctype="image/svg+xml" ;;
@@ -848,7 +851,7 @@ for asset in favicon.ico apple-touch-icon.png icon-192.png icon-512.png cartwise
   esac
   # v9.7: Windows aws.exe can't read Git Bash "/c/..." paths; convert like the zip uploads do
   MSYS_NO_PATHCONV=1 aws s3 cp "$(win_path "${SCRIPT_DIR}/frontend/${asset}")" "s3://${S3_FRONTEND}/${asset}" \
-    --content-type "${ctype}" --cache-control "public, max-age=86400" --no-progress
+    --content-type "${ctype}" --cache-control "${cache}" --no-progress
 done
 
 

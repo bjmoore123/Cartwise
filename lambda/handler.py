@@ -32,7 +32,7 @@ def handler(event, context):
     # Only a direct invoke can look like this: HTTP requests always carry requestContext.
     # v9.14: deploy.sh calls this once per deploy to preserve each account's history (idempotent).
     if event.get("source") == "history-migration" and "requestContext" not in event:
-        from timeline import migrate, backfill_alert_days
+        from timeline import migrate, backfill_alert_days, backfill_list_imports
         import json as _json
         out = migrate()
         try:
@@ -40,6 +40,11 @@ def handler(event, context):
         except Exception as e:
             print(f"[CW] backfill_alert_days: {e}")
             out["alert_days"] = "failed"
+        try:
+            out.update(backfill_list_imports())        # v9.17, once
+        except Exception as e:
+            print(f"[CW] backfill_list_imports: {e}")
+            out["list_imports"] = "failed"
         return {"statusCode": 200, "body": _json.dumps(out)}
 
     if event.get("source") == "admin-weekly-report" and "requestContext" not in event:

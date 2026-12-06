@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- v9.17: how to import a Publix list. Static page: no script, so it works from an email link
+     without signing in. Same CSP as index.html. Linked from the welcome tour, My List and the
+     list-import email (shared/email_import.py has the same steps). -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:;">
+<meta http-equiv="X-Content-Type-Options" content="nosniff">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Import your Publix list · Cartwise</title>
+<meta name="description" content="Copy the items you buy at Publix into your Cartwise list in about five minutes.">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#1a6b3c">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Mono:wght@500&family=Lato:wght@400;700&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --green:#1a6b3c;--green-lt:#2d8f55;--green-bg:#f0f7f3;--green-dim:#e0efe7;
+  --cream:#faf8f3;--ink:#1c1c1c;--ink-mid:#4a4a4a;--ink-soft:#7a7a7a;--border:#e8e4da;--white:#fff;
+  --serif:'DM Serif Display',Georgia,serif;--mono:'DM Mono',monospace;--body:'Lato',sans-serif;
+}
+body{font-family:var(--body);background:var(--cream);color:var(--ink);font-size:16px;line-height:1.6}
+.bar{background:var(--green);padding:16px 20px}
+.bar a{display:inline-flex;align-items:center;gap:10px;color:#fff;text-decoration:none;font-family:var(--serif);font-size:22px}
+.bar img{width:30px;height:30px;background:#fff;border-radius:8px;padding:3px}
+main{max-width:720px;margin:0 auto;padding:32px 16px 56px}
+h1{font-family:var(--serif);font-weight:400;font-size:34px;line-height:1.15;margin-bottom:10px}
+.lead{color:var(--ink-mid);margin-bottom:28px}
+ol{list-style:none;counter-reset:s}
+li{counter-increment:s;background:var(--white);border:1px solid var(--border);border-radius:14px;padding:20px 20px 20px 64px;margin-bottom:16px;position:relative}
+li::before{content:counter(s);position:absolute;left:20px;top:20px;width:30px;height:30px;border-radius:50%;background:var(--green);color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center}
+li h2{font-size:17px;font-weight:700;margin-bottom:4px}
+li p{color:var(--ink-mid)}
+li img{display:block;max-width:100%;height:auto;margin-top:14px;border-radius:12px}
+.addr{display:inline-block;font-family:var(--mono);font-size:15px;color:var(--green);background:var(--green-bg);border:1.5px solid var(--green-dim);border-radius:6px;padding:4px 10px;margin:6px 0;word-break:break-all;user-select:all}
+.note{background:var(--green-bg);border-left:3px solid var(--green);border-radius:8px;padding:16px 18px;margin:24px 0}
+.note h2{font-size:16px;margin-bottom:6px}
+.note ul{padding-left:18px;color:var(--ink-mid)}
+.note li{all:unset;display:list-item}
+.note li::before{content:none}
+.back{display:inline-block;background:var(--green);color:#fff;text-decoration:none;font-weight:700;padding:12px 26px;border-radius:9px}
+.back:hover{background:var(--green-lt)}
+@media (max-width:520px){h1{font-size:28px}li{padding:18px 16px 18px 56px}li::before{left:14px;top:18px}}
+</style>
+</head>
+<body>
+<header class="bar"><a href="./"><img src="cartwise_logo.svg" alt="">Cartwise</a></header>
+<main>
+  <h1>Import your Publix list</h1>
+  <p class="lead">Cartwise can only alert you to deals on items it knows you buy. Publix already knows: it keeps
+    every item you've bought. Here's how to copy them into Cartwise in about five minutes, using the Publix
+    website on a computer.</p>
+
+  <ol>
+    <li>
+      <h2>Open your Publix shopping list</h2>
+      <p>Sign in at <strong>publix.com</strong> and click <strong>Shopping list</strong> at the top of the page.</p>
+      <img src="guide/publix-step1.png" width="556" height="110" alt="The Publix site header, with Shopping list highlighted">
+    </li>
+    <li>
+      <h2>Open Past purchases</h2>
+      <p>Click <strong>Past purchases</strong> above your list.</p>
+      <img src="guide/publix-step2.png" width="626" height="111" alt="Past purchases, highlighted, next to Manage list">
+    </li>
+    <li>
+      <h2>Show everything you've bought, and add it</h2>
+      <p>Change the filter at the top right to <strong>All</strong>, then click <strong>Add to list</strong> on each
+        item you buy regularly.</p>
+      <img src="guide/publix-step3.png" width="658" height="444" alt="The Past purchases window, with the All filter and an Add to list button highlighted">
+    </li>
+    <li>
+      <h2>Email the list to yourself</h2>
+      <p>Close Past purchases, click <strong>Manage list</strong>, then <strong>Email</strong>.</p>
+      <img src="guide/publix-step4.png" width="230" height="269" alt="The Manage list menu, with Email highlighted">
+    </li>
+    <li>
+      <h2>Send it</h2>
+      <p>Click <strong>Send</strong>. Publix emails the list to the address on your Publix account.</p>
+      <img src="guide/publix-step5.png" width="648" height="392" alt="The Email My List window, with Send highlighted">
+    </li>
+    <li>
+      <h2>Forward it to Cartwise</h2>
+      <p>Open the email from Publix and <strong>forward</strong> it to:</p>
+      <span class="addr">cartwise@minaushii.resend.app</span>
+      <p>Your items appear in <strong>My List</strong> on Cartwise within a minute or two.</p>
+    </li>
+  </ol>
+
+  <div class="note">
+    <h2>Good to know</h2>
+    <ul>
+      <li>Forward it from the address you sign in to Cartwise with (or your Cartwise notification address),
+        or we won't know it's yours.</li>
+      <li>Items already on your Cartwise list are skipped, so you can do this again any time.</li>
+      <li>Already have items on your Publix list? Skip to step 4.</li>
+    </ul>
+  </div>
+
+  <a class="back" href="./">Go to Cartwise</a>
+</main>
+</body>
+</html>

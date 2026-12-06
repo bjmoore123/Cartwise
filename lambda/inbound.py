@@ -330,10 +330,14 @@ def inbound_email_list(event):
         else:
             skipped_names.append(name)
 
+    # v9.17: list_imported_at (first import) and list_imports mark the account as having imported a
+    # list, so the one-time list-import guide email (scraper) is never sent to it
+    now_iso = datetime.now(timezone.utc).isoformat()
     users_table.update_item(
         Key={"email": user["email"]},
-        UpdateExpression="SET prefs = :p",
-        ExpressionAttributeValues={":p": prefs},
+        UpdateExpression="SET prefs = :p, list_imported_at = if_not_exists(list_imported_at, :now), "
+                         "last_list_import_at = :now ADD list_imports :one",
+        ExpressionAttributeValues={":p": prefs, ":now": now_iso, ":one": 1},
     )
     _log_app_event("api", "info", action="inbound-list-imported",
                    user=user["email"], added=added, total_parsed=len(parsed_names),

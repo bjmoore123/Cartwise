@@ -106,6 +106,42 @@ def backfill_alert_days(metrics_table=None) -> dict:
     return {"alert_days": n}
 
 
+LIST_IMPORTS_FLAG = "list_imports_v917"
+
+
+def backfill_list_imports() -> dict:
+    """v9.17, once: list_imported_at for accounts that imported a list before v9.17 recorded it.
+    The only record is the inbound-list-imported app log, kept 30 days, so older imports can't be
+    found. Each account gets the time of its earliest logged import (if_not_exists: never moves a
+    newer mark). The __meta__ flag stops it scanning on every deploy, and the scraper's one-time
+    list-import email waits for it, so nobody who imported gets the email."""
+    meta = users_table.get_item(Key={"email": "__meta__"}).get("Item") or {}
+    if meta.get(LIST_IMPORTS_FLAG):
+        return {"list_imports": "done before"}
+    first = {}
+    for r in _to_py(_scan_all(app_logs_tbl)):
+        who = str(r.get("user") or "").lower()
+        if r.get("action") != "inbound-list-imported" or not who:
+            continue
+        ts = str(r.get("ts") or "")
+        if who not in first or ts < first[who]:
+            first[who] = ts
+    n = 0
+    for who, ts in first.items():
+        try:
+            users_table.update_item(Key={"email": who},
+                                    UpdateExpression="SET list_imported_at = if_not_exists(list_imported_at, :t)",
+                                    ConditionExpression="attribute_exists(email)",
+                                    ExpressionAttributeValues={":t": ts})
+            n += 1
+        except Exception as ex:
+            if "ConditionalCheckFailed" not in str(ex):
+                print(f"[CW] backfill_list_imports {who}: {ex}")
+    users_table.update_item(Key={"email": "__meta__"}, UpdateExpression=f"SET {LIST_IMPORTS_FLAG} = :t",
+                            ExpressionAttributeValues={":t": datetime.now(timezone.utc).isoformat()})
+    return {"list_imports": n}
+
+
 def migrate(now=None) -> dict:
     """Preserve each account's history once. Idempotent: accounts with history_since are skipped."""
     now = now or datetime.now(timezone.utc)

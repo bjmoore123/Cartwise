@@ -25,6 +25,7 @@ from scraper import get_deals_with_status
 from shared import email_render
 from shared import unsub as _unsub
 from shared import email_layout as L
+from shared import email_import   # v9.17
 from shared import mailmeta
 from shared import adweek
 from shared.deal_parser import effective_bogo_mode
@@ -581,6 +582,120 @@ def send_verify_reminders(now: datetime | None = None) -> dict:
     return summary
 
 
+# ── v9.17: one-time list-import guide email ──────────────────────────────────
+# Sent once to verified accounts with fewer than LIST_IMPORT_MAX_ITEMS items that have never
+# imported a list by email. Waits LIST_IMPORT_WAIT after sign-up (new people are still going
+# through the welcome tour, which links the same guide). Runs daily with the verify reminders.
+LIST_IMPORT_MAX_ITEMS = 5
+LIST_IMPORT_WAIT      = timedelta(days=3)
+LIST_IMPORT_PAUSE_S   = 0.6          # stay under Resend's per-second limit on the first big run
+LIST_IMPORTS_FLAG     = "list_imports_v917"   # lambda/timeline.py sets it once old imports are marked
+INBOUND_EMAIL_ADDR    = os.environ.get("INBOUND_EMAIL_ADDR", "cartwise@minaushii.resend.app")
+
+
+def _list_import_due(u: dict, now: datetime) -> bool:
+    if not u.get("email") or u.get("email") == "__meta__":
+        return False
+    if u.get("email_verified") is False:                       # verify reminders handle these
+        return False
+    if u.get("list_import_email_at") or u.get("list_imported_at"):
+        return False                                           # sent before, or has imported
+    if u.get("email_bounced_at") or excluded(u):
+        return False
+    # Skip anyone unsubscribed NOW. Every way of opting out sets email_enabled False: the unsubscribe link,
+    # one-click unsubscribe, a spam complaint, Notifications, admin. Someone who turned alerts back on
+    # has re-subscribed and may get it.
+    prefs = u.get("prefs") or {}
+    if prefs.get("email_enabled") is False:
+        return False
+    if len(prefs.get("items") or []) >= LIST_IMPORT_MAX_ITEMS:
+        return False
+    try:
+        created = datetime.fromisoformat(str(u.get("created_at") or ""))
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return False
+    return now >= created + LIST_IMPORT_WAIT
+
+
+def send_list_import_emails(now: datetime | None = None, dry_run: bool = False) -> dict:
+    """Daily job: the list-import guide email, once per account that is due it.
+    dry_run: send nothing, change nothing; return who would get it (source=list-import-preview)."""
+    now = now or datetime.now(timezone.utc)
+    meta = to_python(users_table.get_item(Key={"email": "__meta__"}).get("Item") or {})
+    if not meta.get(LIST_IMPORTS_FLAG):
+        print("List-import emails: waiting for the deploy to mark earlier imports")
+        return {"sent": 0, "failed": 0, "skipped": 0, "waiting": True}
+    # "items" is a DynamoDB reserved word: it needs a placeholder (moto doesn't check this; AWS does)
+    scan = {"ProjectionExpression": ("email, email_verified, created_at, list_import_email_at, list_imported_at, "
+                                     "email_bounced_at, report_exclude, prefs.email_enabled, prefs.#it"),
+            "ExpressionAttributeNames": {"#it": "items"}}
+    items, resp = [], users_table.scan(**scan)
+    items.extend(resp.get("Items", []))
+    while "LastEvaluatedKey" in resp:
+        resp = users_table.scan(**scan, ExclusiveStartKey=resp["LastEvaluatedKey"])
+        items.extend(resp.get("Items", []))
+    if dry_run:
+        due = sorted(u["email"] for u in (to_python(i) for i in items) if _list_import_due(u, now))
+        return {"would_send": len(due), "accounts": due}
+    sent, failed, skipped = [], [], 0
+    for u in (to_python(i) for i in items):
+        if not _list_import_due(u, now):
+            continue
+        email = u["email"]
+        try:
+            # Claim it first: if two runs overlap, only one sends it; an import in between also stops it.
+            users_table.update_item(
+                Key={"email": email}, UpdateExpression="SET list_import_email_at = :now",
+                ConditionExpression="attribute_exists(email) AND attribute_not_exists(list_import_email_at) "
+                                    "AND attribute_not_exists(list_imported_at)",
+                ExpressionAttributeValues={":now": now.isoformat()})
+        except Exception as e:
+            if "ConditionalCheckFailed" in str(e):
+                skipped += 1
+                continue
+            failed.append(email); print(f"  ERROR claiming list-import email for {email}: {e}")
+            continue
+        unsub_url = _unsub_url(email)
+        subject, html, text = email_import.list_import_email(
+            inbound_addr=INBOUND_EMAIL_ADDR, account_email=email, site=FRONTEND_URL, unsub_url=unsub_url)
+        msg = {"from": RESEND_FROM, "to": [email], "subject": subject, "html": html, "text": text,
+               "tags": mailmeta.tags("list_import")}
+        if unsub_url:
+            msg["headers"] = _unsub.headers(unsub_url)
+        if sent or failed:
+            time.sleep(LIST_IMPORT_PAUSE_S)
+        try:
+            resp = resend.Emails.send(msg)
+            sent.append(email)
+            mailmeta.record_send(metrics_tbl, resp, "list_import", email, email)
+            _log_email(email, subject, True, user=email, kind="list_import",
+                       message=f"list-import guide ({len((u.get('prefs') or {}).get('items') or [])} items on list)")
+            print(f"  List-import guide -> {email}")
+        except Exception as e:
+            failed.append(email)
+            _log_email(email, subject, False, user=email, message=str(e), kind="list_import")
+            print(f"  ERROR sending list-import guide to {email}: {e}")
+            try:   # release the claim so tomorrow's run tries again
+                users_table.update_item(Key={"email": email}, UpdateExpression="REMOVE list_import_email_at")
+            except Exception:
+                pass
+    summary = {"sent": len(sent), "failed": len(failed), "skipped": skipped}
+    try:
+        stamp = now.isoformat()
+        app_logs_tbl.put_item(Item={
+            "log_id": f"{stamp}#{_secrets.token_hex(4)}", "ts": stamp, "source": "api",
+            "level": "error" if failed else "info", "action": "list-import-emails",
+            "message": f"List-import guide emails: {len(sent)} sent, {len(failed)} failed",
+            **summary, "expires_at": int((now + timedelta(days=90)).timestamp()),
+        })
+    except Exception:
+        pass
+    print(f"List-import emails: {summary}")
+    return summary
+
+
 def handler(event, context):
     """Lambda entry point -- called by EventBridge, admin, or self-invoked as store worker.
 
@@ -590,15 +705,27 @@ def handler(event, context):
       3. source=store-worker         -> WORKER: process one store (fetch, match, email)
       4. source=manual-resend        -> scrape + email one user only
       5. source=monthly-cleanup      -> delete inactive accounts
-      6. source=verify-reminders     -> daily: remind unverified accounts (4, weekly)
+      6. source=verify-reminders     -> daily: remind unverified accounts (4, weekly),
+                                        and v9.17: the one-time list-import guide email
+      7. source=list-import-preview  -> v9.17: who would get that email today (sends nothing)
     """
     source       = event.get("source", "")
     detail_type  = event.get("detail-type", "")
     target_email = (event.get("target_email") or "").strip().lower()
 
-    # v9.11: daily verification reminders
+    # v9.11: daily verification reminders; v9.17: and the one-time list-import guide email
     if source == "verify-reminders":
-        return {"statusCode": 200, "body": json.dumps(send_verify_reminders())}
+        out = {"verify_reminders": send_verify_reminders()}
+        try:
+            out["list_import"] = send_list_import_emails()
+        except Exception as e:
+            print(f"ERROR list-import emails: {e}")
+            out["list_import"] = "failed"
+        return {"statusCode": 200, "body": json.dumps(out)}
+
+    # v9.17: who the list-import email would go to today (sends nothing)
+    if source == "list-import-preview":
+        return {"statusCode": 200, "body": json.dumps(send_list_import_emails(dry_run=True))}
 
     # Monthly inactive-account cleanup
     if source == "monthly-cleanup":

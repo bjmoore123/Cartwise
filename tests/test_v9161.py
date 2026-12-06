@@ -12,7 +12,9 @@ def _keydown_handler():
 
 
 def test_version():
-    assert "const APP_VERSION = '9.16.1';" in JS
+    # v9.17: later releases bump it; it must never go back below 9.16.1
+    v = re.search(r"const APP_VERSION = '([\d.]+)';", JS).group(1)
+    assert tuple(int(x) for x in v.split(".")) >= (9, 16, 1)
 
 
 def test_esc_closes_deal_modal_anywhere_on_the_page():

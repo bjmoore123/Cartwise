@@ -422,6 +422,7 @@ textarea:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(26,107,60,.1)
 .wlc-instruction{display:flex;align-items:flex-start;gap:12px;margin-bottom:14px;padding:12px 14px;background:var(--green-bg);border-radius:10px;border:1px solid var(--green-dim)}
 .wlc-num{width:24px;height:24px;border-radius:50%;background:var(--green);color:white;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-top:1px}
 .wlc-instruction p{font-size:13px;color:var(--ink-mid);line-height:1.5;margin:0}
+.wlc-link,.guide-link{color:var(--green);font-weight:700;text-decoration:underline} /* v9.17 */
 .wlc-footer{display:flex;align-items:center;justify-content:space-between;padding:0 32px 24px}
 .wlc-skip{font-size:12px;color:var(--ink-soft);background:none;border:none;cursor:pointer;padding:8px 0}
 .wlc-skip:hover{color:var(--ink)}
@@ -1103,6 +1104,11 @@ a.deal-card-save.is-clip:hover{text-decoration:underline}
         Send the email <strong>from the same address you use to log in</strong>
         (or your notification email). Items already on your list are skipped.
       </div>
+      <!-- v9.17: step-by-step guide with screenshots -->
+      <div class="hint" style="margin-top:10px">
+        Not sure how to get that email from Publix?
+        <a class="guide-link" href="import-guide.html" target="_blank" rel="noopener">See the step-by-step guide →</a>
+      </div>
     </div>
   </div>
 
@@ -1455,7 +1461,7 @@ a.deal-card-save.is-clip:hover{text-decoration:underline}
         </div>
         <div class="wlc-instruction">
           <div class="wlc-num">2</div>
-          <p><strong>Build your list</strong> — go to <strong>My List</strong> and add the items you regularly buy. Partial names work great (e.g. “chicken”, “yogurt”).</p>
+          <p><strong>Build your list</strong> — go to <strong>My List</strong> and add the items you regularly buy. Partial names work great (e.g. “chicken”, “yogurt”). Shop at Publix online? <a class="wlc-link" href="import-guide.html" target="_blank" rel="noopener">Import your Publix purchases</a> instead.</p><!-- v9.17 -->
         </div>
         <div class="wlc-instruction">
           <div class="wlc-num">3</div>
