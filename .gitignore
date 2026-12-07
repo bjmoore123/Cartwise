@@ -17,3 +17,6 @@ smoke_screens/
 .env
 *.env
 .env.*
+# tools/logs.py --since-last state (log problem summaries, may name accounts)
+.claude/log-state.json
+.claude/log-state.json.tmp

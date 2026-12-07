@@ -78,7 +78,8 @@ Mark changed lines with `# v9.x:` comments and bump `APP_VERSION` in app.js.
 - The scraper deletes old chunks before writing new ones.
 - Don't inject TPR server-side (adds 1.4–3 s); the frontend fetches TPR in parallel.
 - No ThreadPoolExecutor in Lambda; read DynamoDB chunks sequentially.
-- About 2,276 Publix deals is normal.
+- About 1,700–2,000 Publix deals per store is normal (Dec 2026); a store under half its previous
+  count logs a `store-low-deals` warning.
 - Matching sensitivity is a numeric slider 40–100 (default 75), not tiers.
 - Secrets live in SSM (`/publix/*`, shared by both environments) and the live Lambda env;
   deploy.sh reuses them. Never print or commit a secret.

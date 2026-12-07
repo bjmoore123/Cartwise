@@ -6,7 +6,11 @@
       "Bash(python tools/smoke_api.py --env staging)",
       "Bash(python tools/smoke_api.py --env staging *)",
       "Bash(python tools/smoke_browser.py --env staging)",
-      "Bash(python tools/smoke_browser.py --env staging *)"
+      "Bash(python tools/smoke_browser.py --env staging *)",
+      "Bash(python tools/logs.py *)",
+      "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git blame *)"
     ],
     "ask": [
       "Bash(bash deploy.sh *)",

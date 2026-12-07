@@ -650,7 +650,7 @@ async function recheckVerified() {
 // ═══════════════════════════════════════════════════════════════════
 // FEEDBACK (v9.9)
 // ═══════════════════════════════════════════════════════════════════
-const APP_VERSION = '9.17';
+const APP_VERSION = '9.17.1';
 const FB_MAX = 2000;
 function openFeedback() {
   closeMobileNav && closeMobileNav();
@@ -4081,10 +4081,15 @@ document.addEventListener('DOMContentLoaded', () => {
   const authForm = document.getElementById('auth-form');
   if (authForm) authForm.addEventListener('submit', (e) => { e.preventDefault(); doAuth(); });
 
+  // v9.17.1: the element an event belongs to, or null. A page-wide blur or focus can have the document
+  // (or window) as its target when the whole window loses focus (Firefox, Safari: switching tabs), and
+  // those have no .closest(); a text node target uses its parent element.
+  const _evEl = (e) => { const t = e.target; return t instanceof Element ? t : (t && t.parentElement) || null; };
+
   // ── Click delegation ──────────────────────────────────────────────
   document.addEventListener('click', (e) => {
-    if (e.target.closest('a[data-stop]')) return;   // v9.4: links inside cards (Clip coupon)
-    const el = e.target.closest('[data-action]');
+    if (_evEl(e)?.closest('a[data-stop]')) return;   // v9.4: links inside cards (Clip coupon)
+    const el = _evEl(e)?.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
 
@@ -4126,7 +4131,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (action === 'load-more-deals')   return loadMoreDeals();
     if (action === 'clear-dept-chip')   { clearDeptCB(el.dataset.container, el.dataset.dept); renderDeals(); return; }
     if (action === 'open-deal-modal') {
-      if (!e.target.closest('.deal-add-wrap,.btn-clip')) openDealModal(el.dataset.dealId);
+      if (!_evEl(e)?.closest('.deal-add-wrap,.btn-clip')) openDealModal(el.dataset.dealId);
       return;
     }
 
@@ -4217,7 +4222,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Change delegation ─────────────────────────────────────────────
   document.addEventListener('change', (e) => {
-    const el = e.target.closest('[data-action]');
+    const el = _evEl(e)?.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
 
@@ -4244,7 +4249,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Input delegation ──────────────────────────────────────────────
   document.addEventListener('input', (e) => {
-    const el = e.target.closest('[data-action]');
+    const el = _evEl(e)?.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
 
@@ -4265,7 +4270,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (e.key === 'Escape' && document.getElementById('admin-tl-ov')?.classList.contains('vis')) return adminCloseTimeline();
     // v9.16.1: Esc closes the deal modal (before, only Esc inside the list autocomplete did)
     if (e.key === 'Escape' && document.getElementById('deal-modal-overlay')?.classList.contains('vis')) return closeDealModal();
-    const el = e.target.closest('[data-action]');
+    const el = _evEl(e)?.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
 
@@ -4278,7 +4283,7 @@ document.addEventListener('DOMContentLoaded', () => {
   // Autocomplete picks fire on mousedown so they land before the input's blur
   // hides the list. The old inline onmousedown was blocked by the CSP.
   document.addEventListener('mousedown', (e) => {
-    const el = e.target.closest('[data-action="ac-select"]');
+    const el = _evEl(e)?.closest('[data-action="ac-select"]');
     if (!el) return;
     e.preventDefault();                 // keep focus in the input
     acSelect(el.dataset.val || el.textContent.trim());
@@ -4286,7 +4291,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // ── Blur delegation ───────────────────────────────────────────────
   document.addEventListener('blur', (e) => {
-    const el = e.target.closest('[data-action]');
+    const el = _evEl(e)?.closest('[data-action]');
     if (!el) return;
     const action = el.dataset.action;
 

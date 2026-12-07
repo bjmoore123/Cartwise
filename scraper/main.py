@@ -762,15 +762,16 @@ def handler(event, context):
 FETCH_RETRY_DELAY_S = int(os.environ.get("FETCH_RETRY_DELAY_S", "20"))
 
 
-def _log_scrape_problem(store_id: str, store_name: str, message: str, **fields):
-    """app_logs entry (source=scraper) so a skipped store shows up in Admin → Logs."""
+def _log_scrape_problem(store_id: str, store_name: str, message: str, level: str = "error", **fields):
+    """app_logs entry (source=scraper) so a skipped store shows up in Admin → Logs.
+    v9.17.1: also the per-store result (info) and the low-deal-count warning."""
     try:
         now = datetime.now(timezone.utc)
         app_logs_tbl.put_item(Item={
             "log_id":     f"{now.isoformat()}#{_secrets.token_hex(4)}",
             "ts":         now.isoformat(),
             "source":     "scraper",
-            "level":      "error",
+            "level":      level,
             "store_id":   str(store_id),
             "store_name": store_name or "",
             "message":    message[:300],
@@ -805,6 +806,26 @@ def fetch_deals_safely(store_id: str):
     return deals, problem
 
 
+# v9.17.1: a fetch that "worked" but brought back under this share of the store's previous count
+# is logged as a warning (the deals are still used: a real ad change can lower the count, and
+# keeping last week's deals would be worse). Normal is about 1,700-2,000 deals per store.
+LOW_DEALS_SHARE = 0.5
+
+
+def _previous_count(store_id: str):
+    """Deal count in the store's cache index row before this run overwrites it, or None."""
+    try:
+        meta = deals_table.get_item(Key={"store_id": store_id}).get("Item") or {}
+        return int(meta["count"]) if meta.get("count") is not None else None
+    except Exception as e:
+        print(f"  WARNING: could not read previous deal count for {store_id}: {e}")
+        return None
+
+
+def _run_mode(send_emails: bool, job_id: str) -> str:
+    return "daily" if (send_emails and job_id) else ("resend" if send_emails else "manual")
+
+
 def _store_worker(event):
     """Process a single store: fetch deals, cache, write history, match users, send emails."""
     store_id    = event["store_id"]
@@ -831,6 +852,15 @@ def _store_worker(event):
     if daily:
         _add_day_count("fetch", {"stores": 1, "deals": len(deals), "users": len(store_users)})
 
+    # v9.17.1: per-store result row and the low-count warning (read before cache_deals overwrites it)
+    prev = _previous_count(store_id)
+    result = {"job_id": job_id or None, "mode": _run_mode(send_emails, job_id), "deal_count": len(deals),
+              "previous_count": prev, "users": len(store_users)}
+    if prev and len(deals) < prev * LOW_DEALS_SHARE:
+        _log_scrape_problem(store_id, store_name,
+                            f"Store got under half its previous deal count ({len(deals)} vs {prev}); "
+                            "used anyway, emails sent as usual", level="warn", action="store-low-deals", **result)
+
     try:
         cache_deals(store_id, deals)
     except Exception as e:
@@ -853,6 +883,8 @@ def _store_worker(event):
         print(f"  Alerts: {why}")
         if not go:
             print("  Worker done: cache refreshed, no emails this run")
+            _log_scrape_problem(store_id, store_name, "Store fetched", level="info", action="store-fetched",
+                                emails_sent=0, alerts=str(why)[:120], **result)     # v9.17.1
             return
 
     ad = adweek.window(deals, eastern(datetime.now(timezone.utc)).date())   # v9.15.1: the ad's own dates
@@ -908,6 +940,8 @@ def _store_worker(event):
         if emails_sent:
             _add_day_count("fetch", {"emails_sent": emails_sent})
     print(f"  Worker done: {emails_sent} email(s) sent")
+    _log_scrape_problem(store_id, store_name, "Store fetched", level="info", action="store-fetched",
+                        emails_sent=emails_sent, send_failed=run["send_failed"], **result)   # v9.17.1
 
 
 def _add_day_count(prefix: str, adds: dict, now: datetime | None = None):

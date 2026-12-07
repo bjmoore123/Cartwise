@@ -22,7 +22,9 @@ SHOTS = [f"publix-step{i}.png" for i in range(1, 6)]
 
 
 def test_version():
-    assert "const APP_VERSION = '9.17';" in JS
+    # v9.17.1: never below 9.17
+    v = re.search(r"const APP_VERSION = '([\d.]+)';", JS).group(1)
+    assert tuple(int(x) for x in v.split(".")) >= (9, 17)
 
 
 # ── the guide page ────────────────────────────────────────────────────────────
