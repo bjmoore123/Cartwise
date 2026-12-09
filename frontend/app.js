@@ -650,7 +650,7 @@ async function recheckVerified() {
 // ═══════════════════════════════════════════════════════════════════
 // FEEDBACK (v9.9)
 // ═══════════════════════════════════════════════════════════════════
-const APP_VERSION = '9.17.1';
+const APP_VERSION = '9.17.2';
 const FB_MAX = 2000;
 function openFeedback() {
   closeMobileNav && closeMobileNav();
@@ -734,20 +734,26 @@ function _checkAdminHash() {
 window.addEventListener('hashchange', _checkAdminHash);
 window.addEventListener('hashchange', checkResetLink);
 
-// v9.6: the weekly run is cron(0 12 ? * WED *) in UTC, which is 8 AM ET in summer
-// and 7 AM ET in winter. Show it in the viewer's own time zone instead of a fixed "8:00 AM ET".
-function weeklyRunLabel(now) {
+// v9.6: the run is at 12:00 UTC, which is 8 AM ET in summer and 7 AM ET in winter.
+// Show it in the viewer's own time zone instead of a fixed "8:00 AM ET".
+// v9.17.2: alerts go out the morning the store's new ad starts, which is Wednesday at some
+// stores and Thursday at others. `day` comes from _adWeekday(); without it the label stays general.
+const _AD_DAYS = {Wednesday: 3, Thursday: 4};
+function weeklyRunLabel(day, now, store) {
   now = now || new Date();
   const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 12, 0, 0));
-  d.setUTCDate(d.getUTCDate() + ((3 - d.getUTCDay() + 7) % 7));   // next (or this) Wednesday
   const t = d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit', timeZoneName:'short'});
-  const day = d.toLocaleDateString([], {weekday:'long'});
-  return `Every ${day} at about ${t}`;
+  if (!(day in _AD_DAYS)) {
+    return `The morning your store's new weekly ad starts (Wednesday or Thursday, depending on the store), at about ${t}`;
+  }
+  const who = store ? `${store} starts its ad on ${day}s` : `your store's ad starts on ${day}s`;
+  return `${day} mornings at about ${t} (${who})`;
 }
-document.addEventListener('DOMContentLoaded', () => {
+function setSchedLabel(day) {   // v9.17.2
   const el = document.getElementById('sched-time');
-  if (el) el.textContent = weeklyRunLabel();
-});
+  if (el) el.textContent = weeklyRunLabel(day, null, prefs && prefs.store_name);
+}
+document.addEventListener('DOMContentLoaded', () => setSchedLabel(''));
 async function doLogout(opts){
   // PDC-05: browser sends HttpOnly cookie automatically with credentials:'include'
   // v9.5: {local:true} when the server already ended the session (sessionEnded)
@@ -1369,6 +1375,7 @@ async function loadDeals(forceRefresh=false){
     const ex=_allDeals.find(d=>d.is_extra&&hasValidDates(d));
 
     adDayNoticeMaybe(wa);   // v9.15
+    setSchedLabel(_adWeekday(wa && wa.valid_from));   // v9.17.2
 
     // Validity banner
     if(wa){

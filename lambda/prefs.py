@@ -209,12 +209,13 @@ def send_test_email(event):
         title="Cartwise test email", preheader="Your weekly deal alerts will arrive at this address.",
         heading="Your alerts are set up",
         body=(L.p(f"This is a test from Cartwise. Your weekly deal alerts will arrive at {L.addr(notify_email)}, "
-                  "usually on Wednesday when the new Publix ad comes out.")
+                  "on the morning your store's new Publix ad starts (Wednesday or Thursday, "
+                  "depending on the store).")   # v9.17.2
               + from_line + L.button("Open Cartwise", app)),
         unsub_url=link, reason=reason, site=FRONTEND_URL)
     text = L.text("Your Cartwise alerts are set up",
-                  f"This is a test from Cartwise. Your weekly deal alerts will arrive at {notify_email}, usually on "
-                  "Wednesday when the new Publix ad comes out.",
+                  f"This is a test from Cartwise. Your weekly deal alerts will arrive at {notify_email}, on the "
+                  "morning your store's new Publix ad starts (Wednesday or Thursday, depending on the store).",
                   (f"Sent from the Cartwise account {acct}." if from_line else ""),
                   unsub_url=link, reason=reason, site=FRONTEND_URL)
     try:

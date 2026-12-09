@@ -9,7 +9,9 @@ JS = open(os.path.join(_ROOT, "frontend", "app.js"), encoding="utf-8").read()
 
 
 def test_version():
-    assert "const APP_VERSION = '9.17.1';" in JS
+    # v9.17.2: never below 9.17.1
+    v = re.search(r"const APP_VERSION = '([\d.]+)';", JS).group(1)
+    assert tuple(int(x) for x in v.split(".")) >= (9, 17, 1)
 
 
 def test_no_bare_target_closest_left():
