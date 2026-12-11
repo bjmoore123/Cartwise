@@ -478,6 +478,8 @@ def _reminder_due(u: dict, now: datetime):
         return None                                 # verified, or a legacy account with no flag
     if (u.get("prefs") or {}).get("email_enabled") is False:
         return None                                 # unsubscribed
+    if u.get("email_bounced_at"):
+        return None                                 # v9.17.3: the address hard-bounced; don't keep mailing it
     sent = int(u.get("verify_reminders") or 0)
     if sent >= VERIFY_REMINDERS_MAX:
         return None
@@ -518,7 +520,8 @@ def send_verify_reminders(now: datetime | None = None) -> dict:
     """Daily job: email reminders to unverified accounts that are due one."""
     import urllib.parse
     now = now or datetime.now(timezone.utc)
-    fields = "email, email_verified, created_at, verify_reminders, last_verify_reminder_at, prefs.email_enabled"
+    fields = ("email, email_verified, created_at, verify_reminders, last_verify_reminder_at, prefs.email_enabled, "
+              "email_bounced_at")   # v9.17.3
     items, resp = [], users_table.scan(ProjectionExpression=fields)
     items.extend(resp.get("Items", []))
     while "LastEvaluatedKey" in resp:
@@ -892,6 +895,9 @@ def _store_worker(event):
     run = {"users_with_list": 0, "users_matched": 0, "matches_total": 0, "emails_sent": 0,
            "skipped_unverified": 0, "skipped_opted_out": 0, "send_failed": 0}
     matched_items: dict = {}
+    # v9.17.3: every user, admin/test accounts included, so the store-fetched row shows why a store
+    # sent 0 (`run` above counts only real users, for Reports)
+    seen = {"no_list": 0, "no_match": 0, "skipped_unverified": 0, "skipped_opted_out": 0}
     for user in store_users:
         account_email  = user["email"]
         prefs          = user.get("prefs") or {}
@@ -903,12 +909,14 @@ def _store_worker(event):
 
         # v9.16: a list means at least one real item (blank strings don't count), as on Reports
         if not any(isinstance(i, str) and i.strip() for i in items):
+            seen["no_list"] += 1
             continue
         counted = not excluded(user)              # v9.16: admin / test accounts get email, not counted
         if counted:
             run["users_with_list"] += 1
         matches = match_deals_for_user(deals, items, matching)
         if not matches:
+            seen["no_match"] += 1
             continue
         if counted:
             run["users_matched"] += 1
@@ -921,9 +929,11 @@ def _store_worker(event):
             print(f"    {len(matches)} match(es) for {account_email} — skipping (manual run)")
         elif not email_verified:
             run["skipped_unverified"] += int(counted)
+            seen["skipped_unverified"] += 1
             print(f"    {len(matches)} match(es) for {account_email} — skipping (not verified)")
         elif not email_enabled:
             run["skipped_opted_out"] += int(counted)
+            seen["skipped_opted_out"] += 1
             print(f"    {len(matches)} match(es) for {account_email} — skipping (opted out)")
         else:
             try:
@@ -941,7 +951,7 @@ def _store_worker(event):
             _add_day_count("fetch", {"emails_sent": emails_sent})
     print(f"  Worker done: {emails_sent} email(s) sent")
     _log_scrape_problem(store_id, store_name, "Store fetched", level="info", action="store-fetched",
-                        emails_sent=emails_sent, send_failed=run["send_failed"], **result)   # v9.17.1
+                        emails_sent=emails_sent, send_failed=run["send_failed"], **seen, **result)   # v9.17.1, v9.17.3
 
 
 def _add_day_count(prefix: str, adds: dict, now: datetime | None = None):

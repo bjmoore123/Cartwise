@@ -16,8 +16,9 @@ From the repo root, in Git Bash:
   `python -m pytest -q tests/test_v915.py` or `python -m pytest -q tests/test_matcher.py -k bogo`
 - To read a failure in detail, re-run only that test with `-x --tb=long`
 
-Four Node-based tests skip on this machine because Node/npm don't work here. That's expected:
-don't report them as problems and don't try to install Node.
+The JS-vs-Python tests run app.js code in headless Chromium (conftest's `run_js` fixture). Expect
+0 skips. If they skip, Playwright or its Chromium is missing: say so (fix: `python -m pip install
+playwright && python -m playwright install chromium`). Don't try to install Node.
 
 You only run and diagnose. Don't edit files, deploy, call `aws`, run `tools/` scripts, or touch git.
 
@@ -44,7 +45,7 @@ in this repo:
 Keep it short:
 
 ```
-Result: N passed, N failed, N skipped (N Node skips expected) in Xs
+Result: N passed, N failed, N skipped in Xs
 
 FAIL tests/test_x.py::test_name
   Error: <one line: exception type and message>

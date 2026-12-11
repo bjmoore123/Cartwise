@@ -27,9 +27,11 @@ CartWise: a serverless AWS grocery-savings app. It pulls Publix weekly-ad and di
   (resource prefix, hosts, cookie names `session`/`session_stg`, email sender name).
 
 ## Commands (Git Bash)
-- Setup: `pip install -r requirements-dev.txt` (pytest, moto, boto3)
-- Tests: `python -m pytest -q tests` (4 Node tests skip; Node/npm don't work on this
-  machine — don't try to install them)
+- Setup: `pip install -r requirements-dev.txt` (pytest, moto, boto3, playwright), then
+  `python -m playwright install chromium`
+- Tests: `python -m pytest -q tests`. The JS-vs-Python checks (matcher parity, BOGO rules, chart
+  text, autocomplete) run app.js code in headless Chromium through conftest's `run_js` fixture.
+  Node/npm don't work on this machine — don't try to install them.
 - One file / one test: `python -m pytest -q tests/test_v915.py`,
   `python -m pytest -q tests/test_matcher.py -k bogo`
 - Staging deploy: `bash tools/deploy_staging.sh` (runs without asking). Never call deploy.sh directly.
@@ -69,7 +71,7 @@ Mark changed lines with `# v9.x:` comments and bump `APP_VERSION` in app.js.
   KEEP IN SYNC. Change both and run tests/test_matcher_parity.py. Both must match the scores
   in tests/fixtures/matcher_parity.json (regenerate it only for an intended score change).
   Keep the `// ── CartWise Matcher (JS port` / `// ── End CartWise Matcher` markers in
-  app.js; tests/matcher_parity.js extracts the code by them.
+  app.js; tests/test_matcher_parity.py extracts the code by them.
 - Keep the `https://YOUR_API_GATEWAY_URL` placeholder in app.js; deploy.sh fills it in.
 - No inline event handlers or inline scripts: CSP has no 'unsafe-inline'. Use
   data-action delegation.

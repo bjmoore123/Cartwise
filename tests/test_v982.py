@@ -2,8 +2,6 @@
 import gzip
 import json
 import os
-import shutil
-import subprocess
 
 import pytest
 
@@ -88,8 +86,7 @@ class TestColors:
         assert "--multi:#0e6372" in css and ER.TEAL == "#0e6372"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_js_footer_and_tooltip_text():
+def test_js_footer_and_tooltip_text(run_js):
     app = open(os.path.join(_ROOT, "frontend", "app.js"), encoding="utf-8").read()
     js = app[app.index("const DEAL_KIND_STYLE"):app.index("function buildDealChart")] \
         + app[app.index("function chartFooterHtml"):app.index("let _modalDeal = null;")]
@@ -100,9 +97,7 @@ def test_js_footer_and_tooltip_text():
     js = ("const escH=s=>String(s);\n" + js + f"\nconst P={json.dumps(pts)},W={json.dumps(weeks)};"
           "console.log(JSON.stringify({foot:chartFooterHtml(P,W,'2026-10-12'),"
           "tips:P.map(saveText),wk:weekLabel('2026-10-12')}));")
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    out = json.loads(r.stdout)
+    out = json.loads(run_js(js))   # v9.17.3: Chromium, not Node
     assert "This week: save up to $2.85 ea" in out["foot"] and "best in 5 weeks" in out["foot"]
     assert "on sale 3 of 5 weeks" in out["foot"]
     assert all(k in out["foot"] for k in ("Sale", "BOGO", "Amount not listed", "Not on sale"))

@@ -1,8 +1,6 @@
 """tests/test_v98.py — BOGO store rule: half price on one vs. buy two (v9.8)."""
 import json
 import os
-import shutil
-import subprocess
 import time
 
 import pytest
@@ -92,8 +90,7 @@ class TestPrefs:
         assert json.loads(r["body"])["prefs"]["bogo_mode"] == "auto"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_js_bogo_rules_match_python():
+def test_js_bogo_rules_match_python(run_js):
     """frontend applyBogoMode / bogoModeForState must give the same text as Python."""
     root = os.path.join(os.path.dirname(__file__), "..")
     app = open(os.path.join(root, "frontend", "app.js"), encoding="utf-8").read()
@@ -102,8 +99,6 @@ def test_js_bogo_rules_match_python():
     cases = [(o, m) for o in (B1G1, B2G1, B1G1_LB) for m in ("half", "two")]
     js = app[start:end] + "\nconst cases=" + json.dumps(cases) + ";\nconsole.log(JSON.stringify(" \
          "{modes:['FL','TN','GA','KY','AL'].map(bogoModeForState), out:cases.map(([o,m])=>applyBogoMode(o,m))}));"
-    r = subprocess.run(["node", "-e", js], capture_output=True, text=True)
-    assert r.returncode == 0, r.stderr
-    got = json.loads(r.stdout)
+    got = json.loads(run_js(js))   # v9.17.3: Chromium, not Node
     assert got["modes"] == ["two", "half", None, "half", None]
     assert got["out"] == [apply_bogo_mode(o, m) for o, m in cases]

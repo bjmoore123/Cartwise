@@ -1,8 +1,6 @@
 """tests/test_v985.py — autocomplete relevance and list cleanup (v9.8.5)."""
 import json
 import os
-import shutil
-import subprocess
 
 import pytest
 
@@ -43,8 +41,7 @@ def test_promo_filter_in_sync():
     assert "cw_corpus_v4_" in js and "/deals/corpus?v=2" in js
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_js_ranking():
+def test_js_ranking(run_js):
     app = open(os.path.join(_ROOT, "frontend", "app.js"), encoding="utf-8").read()
     code = app[app.index("let _acCache"):app.index("function acInput()")]
     corpus = ["4C Grated Cheese", "4C Grated Cheese, Parmesan", "Publix American Cheese", "Kraft American Cheese Singles",
@@ -56,9 +53,7 @@ def test_js_ranking():
           "console.log(JSON.stringify({ac:r('american chees').top.map(x=>x.t),milk:r('milk').top.map(x=>x.t),"
           "ham:r('boars head ham').top.map(x=>x.t),eggs:r('eggs').top.map(x=>x.t),sale:r('american chees').top[0].sale,"
           "n:T.length}));")
-    out = subprocess.run(["node", "-e", js], capture_output=True, text=True)
-    assert out.returncode == 0, out.stderr
-    got = json.loads(out.stdout)
+    got = json.loads(run_js(js))   # v9.17.3: Chromium, not Node
     assert got["ac"][0] == "Boar's Head American Cheese" and got["sale"] is True
     assert set(got["ac"]) == {"Boar's Head American Cheese", "Publix American Cheese", "Kraft American Cheese Singles"}
     assert got["milk"][:2] == ["Lactaid Milk", "Publix Whole Milk"]          # product noun beats "Milk Duds"

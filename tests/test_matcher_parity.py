@@ -2,8 +2,6 @@
 JS port (web page) must give identical scores. Fixture: 3,222 real item/deal pairs."""
 import json
 import os
-import shutil
-import subprocess
 
 import pytest
 
@@ -24,7 +22,14 @@ def test_punctuation_is_deleted_not_spaced():
     assert normalize("Ben & Jerry's") == "ben jerrys"
 
 
-@pytest.mark.skipif(not shutil.which("node"), reason="node not installed")
-def test_js_matches_python():
-    r = subprocess.run(["node", os.path.join(_HERE, "matcher_parity.js")], capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout + r.stderr
+def test_js_matches_python(run_js):
+    """v9.17.3: runs in headless Chromium (conftest run_js) instead of Node, which never ran here."""
+    app = open(os.path.join(_HERE, "..", "frontend", "app.js"), encoding="utf-8").read()
+    start, end = app.find("// ── CartWise Matcher (JS port"), app.find("// ── End CartWise Matcher")
+    assert start >= 0 and end > start, "matcher markers not found in app.js"
+    js = (app[start:end] + "\nconst cases = " + json.dumps(_CASES) + ";\n"
+          "const diffs = cases.filter(c => cwMatchScore(c.item, c.deal) !== c.py)"
+          ".map(c => ({item: c.item, title: c.deal.title, py: c.py, js: cwMatchScore(c.item, c.deal)}));\n"
+          "console.log(JSON.stringify({total: cases.length, diffs: diffs.length, examples: diffs.slice(0, 10)}));")
+    got = json.loads(run_js(js))
+    assert got["total"] == len(_CASES) and got["diffs"] == 0, got["examples"]

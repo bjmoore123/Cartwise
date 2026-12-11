@@ -111,6 +111,18 @@ def release_at(iso):
 
 
 FP_FIELDS = ("has_svix_id",)
+WHY_ZERO = (("no_list", "no list"), ("no_match", "no match"), ("skipped_unverified", "unverified"),
+            ("skipped_opted_out", "alerts off"), ("send_failed", "send failed"))
+
+
+def _why_zero(r) -> str:
+    """v9.17.3: on a send day, why the store's users got no email (the row has these from v9.17.3 on)."""
+    if int(r.get("emails_sent") or 0) or "no_list" not in r:
+        return ""
+    parts = [f"{int(r.get(k) or 0)} {label}" for k, label in WHY_ZERO if int(r.get(k) or 0)]
+    return f" ({', '.join(parts) or 'no users'})"
+
+
 def store_table(rows) -> str:
     """Latest result per store from the scraper's app-log rows, lowest deal count first."""
     latest, low, failed = {}, {}, {}
@@ -130,7 +142,7 @@ def store_table(rows) -> str:
         flag = "  LOW" if sid in low else ""
         out.append(f"    {str(r.get('ts'))[:16]}  {str(r.get('store_name') or sid)[:24]:<24} #{sid:<5}"
                    f" {int(r.get('deal_count') or 0):>5} deals (before {prev if prev is not None else '?'})"
-                   f"  {r.get('mode')}  emails {r.get('emails_sent', 0)}{flag}")
+                   f"  {r.get('mode')}  emails {r.get('emails_sent', 0)}{_why_zero(r)}{flag}")
     for sid, r in failed.items():
         out.append(f"    {str(r.get('ts'))[:16]}  {str(r.get('store_name') or sid)[:24]:<24} #{sid:<5} FAILED: "
                    f"{str(r.get('message'))[:90]}")

@@ -65,3 +65,40 @@ def dynamodb_tables():
                 BillingMode="PAY_PER_REQUEST",
             )
         yield ddb
+
+
+# ── v9.17.3: run frontend JavaScript in Playwright's headless Chromium ─────────────────────────────
+# Node doesn't work on this machine, so the JS-vs-Python checks skipped every run. Chromium is already
+# installed for tools/smoke_browser.py. run_js(src) runs src as a classic script on a blank page (no
+# CSP) and returns what it console.log()ed, one line per call, like `node -e` stdout. Each call gets a
+# fresh page, so top-level let/const never collide between tests.
+_JS_RUNNER = r"""(src) => {
+  const out = [], log = console.log;
+  console.log = (...a) => out.push(a.map(String).join(' '));
+  try { (0, eval)(src); } finally { console.log = log; }
+  return out.join('\n');
+}"""
+
+
+@pytest.fixture(scope="session")
+def _chromium():
+    sync_api = pytest.importorskip("playwright.sync_api",
+                                   reason="Playwright not installed: python -m pip install playwright")
+    with sync_api.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception as e:   # browser binary missing
+            pytest.skip(f"Chromium not installed (python -m playwright install chromium): {e}")
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def run_js(_chromium):
+    def run(src: str) -> str:
+        page = _chromium.new_page()
+        try:
+            return page.evaluate(_JS_RUNNER, src)
+        finally:
+            page.close()
+    return run
