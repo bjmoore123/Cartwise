@@ -650,7 +650,7 @@ async function recheckVerified() {
 // ═══════════════════════════════════════════════════════════════════
 // FEEDBACK (v9.9)
 // ═══════════════════════════════════════════════════════════════════
-const APP_VERSION = '9.17.3';
+const APP_VERSION = '9.17.4'; // v9.17.4
 const FB_MAX = 2000;
 function openFeedback() {
   closeMobileNav && closeMobileNav();

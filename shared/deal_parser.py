@@ -9,6 +9,11 @@ Both Lambdas include the shared/ directory in their deployment packages.
 import html as _html
 import re
 
+try:                         # v9.17.4
+    from shared import adweek
+except ImportError:
+    import adweek
+
 # Comprehensive BOGO regex — covers b1g1, b2g1, "buy one get one", "buy 2 get 1", etc.
 _BOGO_RE = re.compile(r"b[12]g1|buy\s+\d.{0,8}get\s+\d|buy\s+one.{0,10}get\s+one", re.IGNORECASE)
 
@@ -444,7 +449,8 @@ def parse_deal(d: dict) -> dict:
         "brand":                brand,
         "department":           department,
         "valid_from":           d.get("valid_from") or d.get("wa_startDateFormatted", ""),
-        "valid_thru":           d.get("valid_thru") or d.get("wa_endDateFormatted", ""),
+        # v9.17.4: a deal dated through a day Publix is closed (Christmas) ends the day before
+        "valid_thru":           adweek.open_thru(d.get("valid_thru") or d.get("wa_endDateFormatted", "")),
         "image_url":            d.get("image_url") or d.get("enhancedImageUrl") or d.get("imageUrl", ""),
         "saving_type":          saving_type,
         "coupon_id":            coupon_id,

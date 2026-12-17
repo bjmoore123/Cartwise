@@ -35,6 +35,49 @@ def parse(vf, today: date):
         return None
 
 
+def _easter(y: int) -> date:
+    """Western Easter Sunday (anonymous Gregorian algorithm)."""
+    a, b, c = y % 19, y // 100, y % 100
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month, day = divmod(h + l - 7 * m + 114, 31)
+    return date(y, month, day + 1)
+
+
+def closed(d: date) -> bool:
+    """v9.17.4: days every Publix is closed: Thanksgiving (4th Thursday of November), Christmas, Easter."""
+    if (d.month, d.day) == (12, 25):
+        return True
+    if d.month == 11 and d.weekday() == 3 and 22 <= d.day <= 28:
+        return True
+    return d == _easter(d.year)
+
+
+def open_thru(vt, today: date | None = None):
+    """v9.17.4: a deal's last shoppable day. Publix sometimes dates a week's deals through a day the
+    stores are closed (12/25 in 2026); those end the day before, written the way Publix wrote it."""
+    today = today or date.today()
+    end = parse(vt, today)
+    if not end or not closed(end):
+        return vt
+    while closed(end):
+        end = date.fromordinal(end.toordinal() - 1)
+    s = vt.strip()
+    for fmt, out in (("%b %d, %Y", f"{end:%b} {end.day}, {end.year}"), ("%Y-%m-%d", end.isoformat()),
+                     ("%m/%d/%Y", f"{end.month}/{end.day}/{end.year}")):
+        try:
+            datetime.strptime(s, fmt)
+            return out
+        except ValueError:
+            pass
+    return f"{end.month}/{end.day}"
+
+
 def _ad_deals(deals):
     return [d for d in deals if (d.get("saving_type") or "WeeklyAd") in AD_TYPES]
 
