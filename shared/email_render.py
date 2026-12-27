@@ -92,9 +92,10 @@ MAX_ROWS = 30   # longer emails get clipped by Gmail (~102 KB); the CTA links to
 
 
 def _valid(m: dict):
-    """(from, thru) when Publix sent real dates; TPR and coupons carry a "1/1" placeholder."""
+    """(from, thru) when Publix sent real dates; TPR and coupons carry "1/1" for both (v9.17.5: "1/1"
+    next to a real date is January 1)."""
     vf, vt = (m.get("valid_from") or "").strip(), (m.get("valid_thru") or "").strip()
-    if not vf or not vt or vf in ("1/1", "01/01") or vt in ("1/1", "01/01"):
+    if not vf or not vt or (vf in adweek.NO_DATE and vt in adweek.NO_DATE):
         return None
     return vf, vt
 

@@ -7,13 +7,35 @@ from collections import Counter
 from datetime import date, datetime
 
 AD_TYPES = ("WeeklyAd", "Stacked", "StackedDeals", "ExtraSavings")
+NO_DATE = ("1/1", "01/01")          # Publix sends this for both dates of a TPR or coupon without dates
 
 
 def parse(vf, today: date):
     """Publix valid dates: "10/7" (no year) or older "Oct 7, 2026" / "2026-10-07" / "10/7/2026".
-    For "M/D" the year is the one that puts the date nearest to today (handles Dec→Jan)."""
+    For "M/D" the year is the one that puts the date nearest to today (handles Dec→Jan).
+    One date on its own can't tell January 1 from the placeholder, so "1/1" is None here; use
+    dates() for a deal."""
+    if (vf or "").strip() in NO_DATE:              # TPR / coupon placeholder
+        return None
+    return _day(vf, today)
+
+
+def dates(d: dict, today: date):
+    """v9.17.5: a deal's (from, thru), None for a date Publix didn't send. "1/1" on both ends is the
+    placeholder; next to a real date it is January 1 (the 12/26/2026 ad ran 12/26 to 1/1)."""
+    vf, vt = d.get("valid_from"), d.get("valid_thru")
+    s, e = parse(vf, today), parse(vt, today)
+    if s and not e:
+        e = _day(vt, today)
+    elif e and not s:
+        s = _day(vf, today)
+    return s, e
+
+
+def _day(vf, today: date):
+    """parse() without the placeholder check."""
     vf = (vf or "").strip()
-    if not vf or vf in ("1/1", "01/01"):           # TPR / coupon placeholder
+    if not vf:
         return None
     for fmt in ("%b %d, %Y", "%Y-%m-%d", "%m/%d/%Y"):
         try:
@@ -85,9 +107,9 @@ def _ad_deals(deals):
 def start(deals, today: date | None = None):
     """The day the store's current ad started (most common real valid_from), or None."""
     today = today or date.today()
-    votes = Counter(dt for dt in (parse(d.get("valid_from"), today) for d in _ad_deals(deals)) if dt)
+    votes = Counter(dt for dt in (dates(d, today)[0] for d in _ad_deals(deals)) if dt)     # v9.17.5
     if not votes:                                   # nothing usable: any deal with a real date
-        votes = Counter(dt for dt in (parse(d.get("valid_from"), today) for d in deals) if dt)
+        votes = Counter(dt for dt in (dates(d, today)[0] for d in deals) if dt)
     return votes.most_common(1)[0][0] if votes else None
 
 
@@ -98,8 +120,8 @@ def window(deals, today: date | None = None):
     s = start(deals, today)
     if not s:
         return None
-    ends = Counter(e for e in (parse(d.get("valid_thru"), today) for d in _ad_deals(deals)
-                               if parse(d.get("valid_from"), today) == s) if e and e >= s)
+    ends = Counter(e for f, e in (dates(d, today) for d in _ad_deals(deals))               # v9.17.5
+                   if f == s and e and e >= s)
     return (s, ends.most_common(1)[0][0]) if ends else None
 
 
@@ -118,4 +140,4 @@ def same_as(m: dict, win, today: date | None = None) -> bool:
     if not win:
         return False
     today = today or date.today()
-    return parse(m.get("valid_from"), today) == win[0] and parse(m.get("valid_thru"), today) == win[1]
+    return dates(m, today) == (win[0], win[1])     # v9.17.5
